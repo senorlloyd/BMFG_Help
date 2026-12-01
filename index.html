@@ -17,7 +17,7 @@
 <meta property="og:image:alt" content="BMFG Help: shop apps grouped by machine">
 <meta name="twitter:card" content="summary_large_image">
 <script>try{var t=localStorage.getItem("bmfg-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
-<meta name="description" content="Beaverton MFG shop apps: PenBot, RouteReady, InlayReady, CarveReady, TurnReady, ArcRight, LaserReady, FoldReady, KissCut, NeedlePath, WreSTL, CAD Mini Golf, SiegeReady and GlowLine.">
+<meta name="description" content="Beaverton MFG shop apps: PenBot, RouteReady, InlayReady, CarveReady, TurnReady, ArcRight, LaserReady, FoldReady, KissCut, NeedlePath, WreSTL, StepReady, CAD Mini Golf, SiegeReady and GlowLine.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Work+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&family=Big+Shoulders+Stencil:wght@900&family=Chakra+Petch:wght@700&family=Bricolage+Grotesque:opsz,wght@12..96,800&family=Barlow+Semi+Condensed:wght@700&family=Bowlby+One&family=Cinzel:wght@900&display=swap" rel="stylesheet">
@@ -70,6 +70,7 @@ h1{font:700 clamp(2.2rem,6vw,3.4rem)/.95 var(--f-head);letter-spacing:.01em;marg
 .golfsim   {--a-bg:#eaefe6;--a-ink:#15241b;--a-accent:#d94f27;--a-felt:#2f7d4f}
 .penbot    {--a-bg:#f1effd;--a-ink:#1a2230;--a-accent:#5b4bdb;--a-zero:#dd4425}
 .wrestl    {--a-bg:#eef0f2;--a-ink:#1d2228;--a-accent:#cf2a27;--a-gold:#e8a100;--a-turq:#0e9d97}
+.stepready {--a-bg:#f3f1ec;--a-ink:#1d2329;--a-accent:#e8590c}
 .turnready {--a-bg:#f3ece3;--a-ink:#1d1a17;--a-accent:#e2761b;--a-wood:#b0834f;--a-steel:#6b737c}
 .siegeready{--a-bg:#f4ebe1;--a-ink:#1e140e;--a-accent:#d9530b;--a-stone:#8a7f74;--a-flame:#ffb347}
 .rigready  {--a-bg:#e8ecf3;--a-ink:#151c28;--a-accent:#e8920f;--a-bone:#2f7fd6}
@@ -85,6 +86,7 @@ h1{font:700 clamp(2.2rem,6vw,3.4rem)/.95 var(--f-head);letter-spacing:.01em;marg
 :root:not([data-theme="light"]) .golfsim   {--a-bg:#0f1612;--a-ink:#e7efe9;--a-accent:#ff7c50;--a-felt:#46a26b}
 :root:not([data-theme="light"]) .penbot    {--a-bg:#1b1930;--a-ink:#e5eaf1;--a-accent:#9d92ff;--a-zero:#f0623f}
 :root:not([data-theme="light"]) .wrestl    {--a-bg:#15181c;--a-ink:#e8ebee;--a-accent:#f04e43;--a-gold:#ffbe2e;--a-turq:#2fc4bc}
+:root:not([data-theme="light"]) .stepready {--a-bg:#171b1f;--a-ink:#e9ecef;--a-accent:#ff8a3d}
 :root:not([data-theme="light"]) .turnready {--a-bg:#1a1612;--a-ink:#efe7dd;--a-accent:#ff9a3d;--a-wood:#c4955c;--a-steel:#8f979f}
 :root:not([data-theme="light"]) .siegeready{--a-bg:#1b1410;--a-ink:#f4e9dc;--a-accent:#ff7a1a;--a-stone:#a99c8e;--a-flame:#ffd36b}
 :root:not([data-theme="light"]) .rigready  {--a-bg:#121925;--a-ink:#e6eef9;--a-accent:#ffb547;--a-bone:#5fb4ff}
@@ -100,6 +102,7 @@ h1{font:700 clamp(2.2rem,6vw,3.4rem)/.95 var(--f-head);letter-spacing:.01em;marg
 :root[data-theme="dark"] .golfsim   {--a-bg:#0f1612;--a-ink:#e7efe9;--a-accent:#ff7c50;--a-felt:#46a26b}
 :root[data-theme="dark"] .penbot    {--a-bg:#1b1930;--a-ink:#e5eaf1;--a-accent:#9d92ff;--a-zero:#f0623f}
 :root[data-theme="dark"] .wrestl    {--a-bg:#15181c;--a-ink:#e8ebee;--a-accent:#f04e43;--a-gold:#ffbe2e;--a-turq:#2fc4bc}
+:root[data-theme="dark"] .stepready {--a-bg:#171b1f;--a-ink:#e9ecef;--a-accent:#ff8a3d}
 :root[data-theme="dark"] .turnready {--a-bg:#1a1612;--a-ink:#efe7dd;--a-accent:#ff9a3d;--a-wood:#c4955c;--a-steel:#8f979f}
 :root[data-theme="dark"] .siegeready{--a-bg:#1b1410;--a-ink:#f4e9dc;--a-accent:#ff7a1a;--a-stone:#a99c8e;--a-flame:#ffd36b}
 :root[data-theme="dark"] .rigready  {--a-bg:#121925;--a-ink:#e6eef9;--a-accent:#ffb547;--a-bone:#5fb4ff}
@@ -158,6 +161,11 @@ h1{font:700 clamp(2.2rem,6vw,3.4rem)/.95 var(--f-head);letter-spacing:.01em;marg
 .mk-ws{display:flex;align-items:center;gap:12px;font:400 32px/1 "Bowlby One","Arial Black",sans-serif;color:var(--a-ink)}
 .mk-ws img{width:58px;height:58px;flex:none;filter:drop-shadow(2px 2px 0 var(--a-turq))}
 .mk-ws b{font-weight:400;background:var(--a-accent);color:#fff;padding:4px 7px 2px;margin-left:3px;border-radius:3px;display:inline-block;transform:skew(-8deg) rotate(-2deg);box-shadow:3px 3px 0 var(--a-gold)}
+
+/* StepReady mark */
+.mk-st{display:flex;align-items:center;gap:12px;font:700 30px/1 system-ui,"Segoe UI",sans-serif;letter-spacing:-.01em;color:var(--a-ink)}
+.mk-st img{width:60px;height:60px;flex:none;filter:drop-shadow(0 3px 4px rgba(0,0,0,.18))}
+.mk-st span b{color:var(--a-accent);font-weight:800}
 
 /* PenBot mark */
 .mk-pb{display:flex;align-items:center;gap:12px;font:700 32px/1 "Barlow Semi Condensed","Arial Narrow",sans-serif;letter-spacing:.02em;text-transform:uppercase;color:var(--a-ink)}
@@ -389,6 +397,14 @@ h1{font:700 clamp(2.2rem,6vw,3.4rem)/.95 var(--f-head);letter-spacing:.01em;marg
         <div class="body"><h2 class="name">WreSTL</h2>
           <p class="desc">Resize, crop and slice STL files, with auto-repair, and save a solid, print-ready model.</p>
           <span class="machine">3D printer</span></div>
+      </a></li>
+      <li><a data-keywords="step stp gemini ai python build123d code cad script onshape import convert 3d model" class="app stepready" href="stepready/index.html">
+        <div class="well"><div class="mk-st" aria-hidden="true">
+          <img src="stepready/icon.svg" alt="">
+          <span>Step<b>Ready</b></span></div></div>
+        <div class="body"><h2 class="name">StepReady</h2>
+          <p class="desc">Turn a Gemini-written build123d script into a STEP file to import into Onshape.</p>
+          <span class="machine">Onshape / STEP</span></div>
       </a></li>
       </ul>
     </section>

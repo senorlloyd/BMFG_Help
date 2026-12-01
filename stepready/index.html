@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StepReady · Gemini build123d → STEP</title>
+<style>
+  :root{
+    --bg:#f3f1ec; --panel:#fff; --ink:#1d2329; --muted:#5d6872; --line:#d9d5cc;
+    --accent:#e8590c; --accent-ink:#fff; --ok:#2b8a3e; --bad:#c92a2a; --code:#11161b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  header{display:flex;align-items:center;gap:14px;padding:14px 22px;background:var(--ink);color:#fff}
+  header .logo{width:38px;height:38px;border-radius:8px;background:var(--accent);display:grid;place-items:center;font-weight:800;font-size:15px;letter-spacing:.5px}
+  header h1{font-size:20px;margin:0}
+  header p{margin:0;color:#b9c2ca;font-size:13px}
+  header a{margin-left:auto;color:#b9c2ca;font-size:13px}
+  main{display:grid;grid-template-columns:minmax(360px,1fr) minmax(360px,1.1fr);gap:18px;padding:18px 22px;max-width:1500px;margin:0 auto}
+  @media (max-width:900px){main{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:18px}
+  .step{display:flex;align-items:center;gap:10px;margin:0 0 10px}
+  .step b{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:14px;flex:none}
+  .step h2{font-size:16px;margin:0}
+  .muted{color:var(--muted);font-size:13px}
+  textarea{width:100%;font:13px/1.5 ui-monospace,Consolas,"Cascadia Mono",monospace;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+  #code{min-height:340px;background:var(--code);color:#e6edf3;border-color:var(--code);tab-size:4}
+  #prompt{min-height:150px;background:#faf9f6}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+  button{font:inherit;font-weight:600;border:1px solid var(--line);background:#fff;color:var(--ink);padding:8px 14px;border-radius:8px;cursor:pointer}
+  button:hover:not(:disabled){border-color:var(--ink)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  #status{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+  .dot{width:10px;height:10px;border-radius:50%;background:#f0ad00;flex:none}
+  .dot.ready{background:var(--ok)} .dot.err{background:var(--bad)}
+  .spin{animation:pulse 1s infinite alternate}@keyframes pulse{to{opacity:.3}}
+  #viewer{position:relative;height:420px;border-radius:8px;background:linear-gradient(#e9edf1,#cfd6dc);overflow:hidden}
+  #viewer .empty{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);text-align:center;padding:20px}
+  #info{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+  #info div{background:#f6f5f1;border-radius:8px;padding:8px 10px}
+  #info span{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted)}
+  #info strong{font-size:15px}
+  #msg{white-space:pre-wrap;font:13px/1.45 ui-monospace,Consolas,monospace;border-radius:8px;padding:10px;margin-top:10px;display:none}
+  #msg.err{display:block;background:#fff0f0;border:1px solid #f1b0b0;color:#8a1c1c}
+  #msg.ok{display:block;background:#eef9f0;border:1px solid #b2e0bb;color:#1e5e2c}
+  #hint{display:none;margin-top:8px;font-size:14px}
+  #log{max-height:120px;overflow:auto;background:#f6f5f1;border-radius:8px;padding:8px;font:12px/1.4 ui-monospace,monospace;color:var(--muted);white-space:pre-wrap;display:none;margin-top:10px}
+  ol{margin:6px 0 0;padding-left:20px} li{margin:3px 0}
+  input[type=text]{font:inherit;border:1px solid var(--line);border-radius:8px;padding:7px 10px;min-width:200px}
+  details.tut{margin:12px 0 0;border:1px solid var(--line);border-radius:8px;background:#faf9f6}
+  details.tut summary{cursor:pointer;padding:10px 12px;font-weight:600}
+  details.tut .in{padding:0 14px 12px}
+  details.tut h3{font-size:14px;margin:12px 0 4px}
+  .ex{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .ex div{border-radius:8px;padding:8px 10px;font-size:13px}
+  .ex .bad{background:#fff0f0;border:1px solid #f1b0b0}
+  .ex .good{background:#eef9f0;border:1px solid #b2e0bb}
+  .axes{font-size:13px;background:#fff;border:1px dashed var(--line);border-radius:8px;padding:8px 10px}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:9px 16px;border-radius:8px;opacity:0;transition:.2s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<header>
+  <div class="logo">STP</div>
+  <div>
+    <h1>StepReady</h1>
+    <p>Turn a Gemini build123d script into a STEP file for Onshape</p>
+  </div>
+  <a href="../">← bmfg.help</a>
+</header>
+
+<main>
+<section>
+  <div class="card">
+    <div class="step"><b>1</b><h2>Ask Gemini for a build123d script</h2></div>
+    <p class="muted">Copy this prompt into Gemini, then replace the last line with a description of your part (sizes in mm help a lot).</p>
+    <textarea id="prompt" spellcheck="false">Write a Python script using build123d version 0.13 (the Python CAD library) to model the part described below.
+Rules:
+- Give me ONE complete script in ONE code block.
+- Start with: from build123d import *
+- All sizes are in millimeters.
+- Only use build123d and Python's math module. Do NOT use cadquery, ocp_vscode, show(), or read any files.
+- Put the finished 3D part in a variable named result (if you use BuildPart, use result = my_builder.part).
+- End the script with: export_step(result, "my_part.step")
+- Keep fillets and chamfers small so they don't fail.
+
+My part: </textarea>
+    <div class="row"><button id="copyPrompt">Copy prompt</button><a href="https://gemini.google.com/app" target="_blank" rel="noopener"><button type="button">Open Gemini ↗</button></a></div>
+    <details class="tut" id="tut">
+      <summary>📘 New to this? How to get a good script out of Gemini</summary>
+      <div class="in">
+        <h3>1. Sketch it first</h3>
+        <p class="muted" style="margin:0">Draw your part on paper with every size in millimeters. Gemini can only build what you describe — it can't see your idea.</p>
+        <h3>2. Open Gemini with your school Google account</h3>
+        <p class="muted" style="margin:0">Click <b>Open Gemini</b>, start a new chat, click <b>Copy prompt</b> above and paste it in.</p>
+        <h3>3. Describe the part after “My part:”</h3>
+        <p class="muted" style="margin:0 0 6px">Say what the main shape is, then each feature in order: cuts, holes, then rounded edges. Use X / Y / Z so Gemini knows which way is which.</p>
+        <div class="axes"><b>X</b> = width (left ↔ right) &nbsp;·&nbsp; <b>Y</b> = depth (front ↔ back) &nbsp;·&nbsp; <b>Z</b> = height (up)</div>
+        <div class="ex">
+          <div class="bad"><b>✗ Too vague</b><br>“a phone stand”</div>
+          <div class="good"><b>✓ Gemini can build this</b><br>“A phone stand. Base plate 80 mm in X, 70 mm in Y, 5 mm thick. A back rest 80 mm wide, 5 mm thick, 90 mm tall, leaning back 20°. A front lip 12 mm tall. A 14 mm hole through the middle of the base for a cable. Nothing should stick out below the base.”</div>
+        </div>
+        <h3>4. Copy only the code</h3>
+        <p class="muted" style="margin:0">Use the copy button at the top-right of Gemini's code box (not the whole answer) and paste it into Step 2. If extra text sneaks in, StepReady tries to strip it out.</p>
+        <h3>5. Run it and check the size</h3>
+        <p class="muted" style="margin:0">Spin the part in the viewer and check the X × Y × Z numbers against your sketch.</p>
+        <h3>6. Error, or not quite right? Go back to Gemini</h3>
+        <p class="muted" style="margin:0">If it fails, click <b>Copy error + fix request</b> and paste that into the same Gemini chat. To change the design, just tell Gemini, e.g. “make the base 10 mm thick and add four 4 mm screw holes 6 mm from each corner,” then paste the new script and run again.</p>
+        <h3>Good to know</h3>
+        <ul class="muted" style="margin:4px 0 0;padding-left:18px">
+          <li>Simple, blocky parts work best. Gemini struggles with organic shapes (faces, animals) — model those in Onshape.</li>
+          <li>Always check Gemini's work. If a size is wrong, tell it exactly which one.</li>
+          <li>The first load takes about a minute; after that each run only takes a few seconds.</li>
+        </ul>
+      </div>
+    </details>
+  </div>
+
+  <div class="card">
+    <div class="step"><b>2</b><h2>Paste Gemini's code and run it</h2></div>
+    <textarea id="code" spellcheck="false" placeholder="Paste the Python code from Gemini here…"></textarea>
+    <div class="row">
+      <button id="run" class="primary" disabled>Run script</button>
+      <button id="example">Load example</button>
+      <button id="clear">Clear</button>
+      <span id="status"><span class="dot spin"></span><span id="statusText">Starting the CAD engine…</span></span>
+    </div>
+    <p class="muted" style="margin:8px 0 0">The first load takes a minute while the CAD engine downloads (it's cached after that). Everything runs on this computer — nothing is uploaded.</p>
+    <div id="log"></div>
+  </div>
+</section>
+
+<section>
+  <div class="card">
+    <div class="step"><b>3</b><h2>Check the part and download</h2></div>
+    <div id="viewer"><div class="empty" id="empty">Your part will show up here.<br>Drag to rotate · scroll to zoom · right-drag to pan</div></div>
+    <div id="info" style="display:none">
+      <div><span>Size X × Y × Z (mm)</span><strong id="iSize">–</strong></div>
+      <div><span>Volume (mm³)</span><strong id="iVol">–</strong></div>
+      <div><span>Solid bodies</span><strong id="iSolids">–</strong></div>
+    </div>
+    <div id="msg"></div>
+    <div id="hint"></div>
+    <div class="row" id="fixRow" style="display:none"><button id="copyFix">Copy error + fix request for Gemini</button></div>
+    <div class="row">
+      <input type="text" id="fname" value="my_part" aria-label="File name">
+      <button id="dlStep" class="primary" disabled>Download STEP</button>
+      <button id="dlStl" disabled>Download STL</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="step"><b>4</b><h2>Bring it into Onshape</h2></div>
+    <ol>
+      <li>Open your Onshape document.</li>
+      <li>Click the <b>+</b> at the bottom-left (next to the tabs) and choose <b>Import…</b></li>
+      <li>Pick the <b>.step</b> file you downloaded. Onshape makes a new tab with your part.</li>
+      <li>The part comes in as a solid you can measure, cut, add features to, and put in an Assembly.</li>
+    </ol>
+    <p class="muted">Want changes? Tell Gemini what to change, paste the new script here, and run it again.</p>
+  </div>
+</section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script type="text/x-python" id="runnerPy">
+# StepReady runner: runs a student's build123d script and finds the part it made.
+import sys, types, io, os, traceback, tempfile
+import build123d as b3d
+
+_state = {"exports": [], "shows": []}
+_real = {
+    "export_step": b3d.export_step,
+    "export_stl": b3d.export_stl,
+}
+
+
+def _as_shape(obj):
+    """Turn whatever the script made into a build123d Shape (or None)."""
+    if obj is None:
+        return None
+    if isinstance(obj, b3d.Shape):
+        return obj
+    if isinstance(obj, b3d.BuildPart):
+        return obj.part
+    if isinstance(obj, b3d.BuildSketch):
+        return obj.sketch
+    if isinstance(obj, b3d.BuildLine):
+        return obj.line
+    if isinstance(obj, (list, tuple)):
+        shapes = [s for s in (_as_shape(o) for o in obj) if s is not None]
+        if not shapes:
+            return None
+        return shapes[0] if len(shapes) == 1 else b3d.Compound(children=shapes)
+    return None
+
+
+def _capture_export(kind):
+    def fake(to_export, file_path=None, *args, **kwargs):
+        name = os.path.basename(str(file_path)) if file_path else None
+        _state["exports"].append((name, to_export))
+        print(f"[StepReady] caught {kind}({name or ''}) - your file will be ready below.")
+        return True
+    return fake
+
+
+def _fake_show(*objs, **kwargs):
+    for o in objs:
+        _state["shows"].append(o)
+
+
+class _NoopModule(types.ModuleType):
+    """Stands in for ocp_vscode etc. so show(...) calls don't crash."""
+    def __getattr__(self, name):
+        if name.startswith("__"):
+            raise AttributeError(name)
+        if name in ("show", "show_object", "show_all", "show_clear"):
+            return _fake_show
+        return lambda *a, **k: None
+
+
+def _install_fakes():
+    for mod_name in ("ocp_vscode", "cq_vscode", "yacv_server"):
+        sys.modules[mod_name] = _NoopModule(mod_name)
+    b3d.export_step = _capture_export("export_step")
+    b3d.export_stl = _capture_export("export_stl")
+    for sub in ("exporters3d",):
+        m = sys.modules.get("build123d." + sub)
+        if m is not None:
+            m.export_step = b3d.export_step
+            m.export_stl = b3d.export_stl
+    import builtins
+    builtins.show_object = _fake_show  # CQ-editor style
+
+
+def _volume(shape):
+    try:
+        return float(shape.volume)
+    except Exception:
+        return 0.0
+
+
+def _pick_result(g):
+    """Choose the part to export, in order of how sure we are."""
+    # 1. Whatever the script tried to export (last one wins)
+    for name, obj in reversed(_state["exports"]):
+        s = _as_shape(obj)
+        if s is not None:
+            return s, name, "the export_step() call"
+    # 2. Whatever the script tried to show()
+    if _state["shows"]:
+        s = _as_shape(list(_state["shows"]))
+        if s is not None:
+            return s, None, "the show() call"
+    # 3. Common variable names
+    for key in ("result", "final", "final_part", "part", "model", "assembly", "obj", "body"):
+        if key in g:
+            s = _as_shape(g[key])
+            if s is not None:
+                return s, None, f"the variable '{key}'"
+    # 4. Last 3D thing defined, else last anything
+    found = [(k, _as_shape(v)) for k, v in g.items() if not k.startswith("_")]
+    found = [(k, s) for k, s in found if s is not None]
+    solids = [(k, s) for k, s in found if _volume(s) > 1e-9]
+    pick = (solids or found)
+    if pick:
+        k, s = pick[-1]
+        return s, None, f"the variable '{k}'"
+    return None, None, None
+
+
+def run_script(code):
+    """Returns dict: ok, error, message, info."""
+    _state["exports"].clear()
+    _state["shows"].clear()
+    _install_fakes()
+    g = {"__name__": "__main__", "__file__": "student_script.py"}
+    try:
+        exec(compile(code, "student_script.py", "exec"), g)
+    except Exception as e:
+        frames = [f for f in traceback.extract_tb(e.__traceback__) if f.filename == "student_script.py"]
+        where = ""
+        if frames:
+            f = frames[-1]
+            src = code.splitlines()[f.lineno - 1].strip() if f.lineno and f.lineno <= len(code.splitlines()) else ""
+            where = f"Line {f.lineno}:  {src}\n"
+        err = where + f"{type(e).__name__}: {e}"
+        return {"ok": False, "error": err, "hint": _hint_for(e, code)}
+    shape, fname, source = _pick_result(g)
+    if shape is None:
+        return {"ok": False, "error": "The script ran, but StepReady could not find a 3D part.",
+                "hint": "Ask Gemini to put the finished part in a variable named result, e.g.  result = my_part.part"}
+    globals()["_current_shape"] = shape
+    globals()["_current_name"] = (fname or "part.step")
+    bb = shape.bounding_box()
+    return {
+        "ok": True,
+        "source": source,
+        "filename": _current_name,
+        "size": [round(bb.size.X, 3), round(bb.size.Y, 3), round(bb.size.Z, 3)],
+        "volume": round(_volume(shape), 3),
+        "solids": len(shape.solids()),
+    }
+
+
+def _hint_for(e, code):
+    msg = str(e)
+    if isinstance(e, ModuleNotFoundError):
+        if "cadquery" in msg:
+            return "This page runs build123d, not CadQuery. Ask Gemini to rewrite the script using build123d."
+        return f"That library isn't available here ({msg}). Ask Gemini to use only build123d (and math)."
+    if isinstance(e, (NameError, AttributeError, TypeError)):
+        return ("Gemini may have used a name from a different build123d version. Copy this error back into "
+                "Gemini and ask it to fix the script for build123d 0.13.")
+    if "fillet" in msg.lower() or "chamfer" in msg.lower():
+        return "A fillet or chamfer was too big for the edge. Try a smaller radius."
+    if isinstance(e, SyntaxError):
+        return "Part of the script didn't get copied, or extra text came with it. Copy only the code block from Gemini."
+    if "BRep" in msg or "Standard_" in msg:
+        return "A geometry step failed inside the CAD kernel. Paste the error into Gemini and ask for a fix."
+    return "Paste this error back into Gemini and ask it to fix the script."
+
+
+def export_bytes(kind):
+    shape = globals().get("_current_shape")
+    if shape is None:
+        return None
+    d = tempfile.mkdtemp()
+    path = os.path.join(d, "out." + kind)
+    if kind == "step":
+        _real["export_step"](shape, path)
+    elif kind == "stl":
+        try:
+            _real["export_stl"](shape, path)
+        except Exception:
+            m = b3d.Mesher()
+            m.add_shape(shape)
+            m.write(path)
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def mesh_for_preview(tolerance=None):
+    """Flat lists for three.js: positions [x,y,z,...] and indices [a,b,c,...]."""
+    shape = globals().get("_current_shape")
+    bb = shape.bounding_box()
+    diag = max(bb.diagonal, 1e-6)
+    tol = tolerance or diag / 400
+    verts, tris = shape.tessellate(tol, 0.3)
+    pos = []
+    for v in verts:
+        pos.extend((v.X, v.Y, v.Z))
+    idx = []
+    for t in tris:
+        idx.extend(t)
+    return pos, idx
+
+</script>
+
+<script id="workerJs" type="text/js-worker">
+const PYODIDE = "https://cdn.jsdelivr.net/pyodide/v314.0.7/full/";
+let py = null;
+const say = (type, data) => postMessage({ type, ...data });
+
+const SETUP = `
+import micropip
+micropip.set_index_urls(["https://pypi.org/simple"])
+# Stand-ins for packages that can't run in a browser (not needed for CAD)
+micropip.add_mock_package("pillow", "12.2.0", modules={"PIL": "", "PIL.Image": "",
+  "PIL.ImageColor": "def getrgb(c):\\n    c=c.strip()\\n    if c.startswith('#'):\\n        h=c[1:]\\n        h=''.join(x*2 for x in h) if len(h)==3 else h\\n        return tuple(int(h[i:i+2],16) for i in range(0,len(h),2))\\n    import webcolors\\n    r=webcolors.name_to_rgb(c)\\n    return (r.red,r.green,r.blue)\\n"})
+micropip.add_mock_package("psutil", "7.2.2", modules={"psutil": "class Process:\\n    def __init__(self,*a,**k): pass\\n    def parent(self): return None\\n    def name(self): return ''\\n"})
+micropip.add_mock_package("ipykernel", "6.29.5", modules={"ipykernel": ""})
+micropip.add_mock_package("pyperclip", "1.9.0", modules={"pyperclip": "def copy(t): pass\\ndef paste(): return ''"})
+print("Downloading OpenCascade (the CAD kernel)...")
+await micropip.install(["cadquery-ocp-novtk-OCP.wasm==8.0.1.0.post202609202030", "lib3mf-OCP.wasm==2.5.0.post202609201851"])
+import importlib.metadata as md
+v1 = md.version("cadquery-ocp-novtk-OCP.wasm"); v2 = md.version("lib3mf-OCP.wasm")
+micropip.add_mock_package("cadquery-ocp-novtk", v1, modules={})
+micropip.add_mock_package("cadquery-ocp", v1, modules={})
+micropip.add_mock_package("lib3mf", v2, modules={})
+print("Downloading build123d...")
+await micropip.install(["webcolors==24.8.0"])
+await micropip.install(["build123d==0.13.0"])
+print("Loading build123d...")
+import build123d
+`;
+
+async function init(runnerCode) {
+  try {
+    say("status", { text: "Loading Python…" });
+    const { loadPyodide } = await import(PYODIDE + "pyodide.mjs");
+    py = await loadPyodide({ indexURL: PYODIDE });
+    py.setStdout({ batched: (t) => say("log", { text: t }) });
+    py.setStderr({ batched: (t) => say("log", { text: t }) });
+    await py.loadPackage("micropip");
+    say("status", { text: "Downloading the CAD engine (first time ≈ 1 min)…" });
+    await py.runPythonAsync(SETUP);
+    await py.runPythonAsync(runnerCode);
+    say("ready", {});
+  } catch (e) {
+    say("fatal", { text: String(e && e.message || e) });
+  }
+}
+
+async function run(code) {
+  py.globals.set("_student_code", code);
+  const res = (await py.runPythonAsync("run_script(_student_code)")).toJs({ dict_converter: Object.fromEntries });
+  if (res.ok) {
+    const mesh = py.runPython("mesh_for_preview()").toJs();
+    const pos = new Float32Array(mesh[0]);
+    const idx = new Uint32Array(mesh[1]);
+    postMessage({ type: "result", res, pos, idx }, [pos.buffer, idx.buffer]);
+  } else {
+    say("result", { res });
+  }
+}
+
+function exportFile(kind) {
+  const b = py.runPython(`export_bytes("${kind}")`);
+  const bytes = b.toJs(); b.destroy();
+  postMessage({ type: "file", kind, bytes }, [bytes.buffer]);
+}
+
+onmessage = async (ev) => {
+  const m = ev.data;
+  try {
+    if (m.type === "init") await init(m.runner);
+    else if (m.type === "run") await run(m.code);
+    else if (m.type === "export") exportFile(m.kind);
+  } catch (e) {
+    say("result", { res: { ok: false, error: String(e && e.message || e), hint: "Something went wrong inside the CAD engine. Try running again, or reload the page." } });
+  }
+};
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const $ = (id) => document.getElementById(id);
+const toast = (t) => { const el = $("toast"); el.textContent = t; el.classList.add("show"); setTimeout(() => el.classList.remove("show"), 1800); };
+let lastError = "", ready = false, running = false;
+
+// ---------- worker ----------
+const blob = new Blob([$("workerJs").textContent], { type: "text/javascript" });
+const worker = new Worker(URL.createObjectURL(blob), { type: "module" });
+worker.onerror = (e) => { setStatus("Couldn't load the CAD engine", "err"); showError("The CAD engine didn't start:\n" + (e.message || "worker error"), "Reload the page. Use a current version of Chrome or Edge."); };
+worker.postMessage({ type: "init", runner: $("runnerPy").textContent });
+
+function setStatus(text, state) {
+  $("statusText").textContent = text;
+  const d = document.querySelector("#status .dot");
+  d.className = "dot" + (state === "ready" ? " ready" : state === "err" ? " err" : " spin");
+}
+function log(t) { const l = $("log"); l.style.display = "block"; l.textContent += t + "\n"; l.scrollTop = l.scrollHeight; }
+
+worker.onmessage = (ev) => {
+  const m = ev.data;
+  if (m.type === "status") setStatus(m.text);
+  else if (m.type === "log") log(m.text);
+  else if (m.type === "ready") { ready = true; setStatus("CAD engine ready", "ready"); $("run").disabled = false; $("log").textContent = ""; $("log").style.display = "none"; }
+  else if (m.type === "fatal") { setStatus("Couldn't load the CAD engine", "err"); showError("The CAD engine didn't load:\n" + m.text, "Check your internet connection and reload the page. If the school network blocks cdn.jsdelivr.net or pypi.org, this page can't load."); }
+  else if (m.type === "result") onResult(m);
+  else if (m.type === "file") saveFile(m.kind, m.bytes);
+};
+
+// ---------- run ----------
+function cleanCode(src) {
+  // Strip ``` fences and any chatter if a student copied the whole Gemini reply
+  const fence = src.match(/```(?:python|py)?\s*\n([\s\S]*?)```/i);
+  return (fence ? fence[1] : src).replace(/ /g, " ").replace(/\r\n/g, "\n");
+}
+
+$("run").onclick = () => {
+  if (!ready || running) return;
+  const code = cleanCode($("code").value);
+  if (!code.trim()) { toast("Paste some code first"); return; }
+  $("code").value = code;
+  running = true; $("run").disabled = true;
+  setStatus("Building your part…");
+  $("msg").className = ""; $("hint").style.display = "none"; $("hint").textContent = ""; $("fixRow").style.display = "none";
+  $("log").textContent = ""; $("log").style.display = "none";
+  worker.postMessage({ type: "run", code });
+};
+
+function onResult(m) {
+  running = false; $("run").disabled = false; setStatus("CAD engine ready", "ready");
+  const r = m.res;
+  if (!r.ok) {
+    $("dlStep").disabled = $("dlStl").disabled = true;
+    lastError = r.error;
+    showError(r.error, r.hint);
+    $("fixRow").style.display = "flex";
+    return;
+  }
+  $("msg").className = "ok";
+  $("msg").textContent = `Part built ✓  (found it from ${r.source})`;
+  $("info").style.display = "grid";
+  $("iSize").textContent = r.size.map(n => +n.toFixed(2)).join(" × ");
+  $("iVol").textContent = r.volume ? (+r.volume.toFixed(1)).toLocaleString() : "0 (flat / 2D)";
+  $("iSolids").textContent = r.solids;
+  $("fname").value = (r.filename && r.filename !== "part.step") ? r.filename.replace(/\.(step|stp|stl)$/i, "") : "my_part";
+  $("dlStep").disabled = $("dlStl").disabled = false;
+  if (!r.volume) { $("hint").style.display = "block"; $("hint").textContent = "Heads up: this shape has no volume (it's a flat sketch or lines). Onshape will import it, but ask Gemini to extrude it if you wanted a solid."; }
+  showMesh(m.pos, m.idx);
+}
+
+function showError(text, hint) {
+  $("msg").className = "err"; $("msg").textContent = text;
+  if (hint) { $("hint").style.display = "block"; $("hint").innerHTML = "<b>Try this:</b> " + hint.replace(/</g, "&lt;"); }
+}
+
+$("copyFix").onclick = () => copy(
+  "My build123d 0.13 script gave this error:\n\n" + lastError +
+  "\n\nPlease fix the script. Keep the same rules: one complete script, from build123d import *, millimeters, final part in a variable named result, end with export_step(result, \"my_part.step\").\n\nHere is the script:\n\n" + $("code").value,
+  "Copied — paste it into Gemini");
+
+// ---------- downloads ----------
+$("dlStep").onclick = () => worker.postMessage({ type: "export", kind: "step" });
+$("dlStl").onclick = () => worker.postMessage({ type: "export", kind: "stl" });
+function saveFile(kind, bytes) {
+  const name = ($("fname").value.trim() || "my_part").replace(/[^\w\- ]+/g, "_") + "." + kind;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
+  a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast("Saved " + name);
+}
+
+// ---------- misc buttons ----------
+function copy(text, msg) {
+  navigator.clipboard.writeText(text).then(() => toast(msg || "Copied"), () => {
+    const t = document.createElement("textarea"); t.value = text; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); toast(msg || "Copied");
+  });
+}
+$("copyPrompt").onclick = () => copy($("prompt").value, "Prompt copied — paste it into Gemini");
+$("clear").onclick = () => { $("code").value = ""; $("code").focus(); };
+$("example").onclick = () => { $("code").value =
+`from build123d import *
+
+# Phone stand: base plate, back rest leaning back 20 degrees, front lip, cable hole
+base_w, base_d, t = 80, 70, 5
+
+with BuildPart() as stand:
+    Box(base_w, base_d, t, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    # back rest, tilted back 20 degrees
+    with Locations(Location((0, 18, 0), (-20, 0, 0))):
+        Box(base_w, t, 90, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    # front lip
+    with Locations((0, -base_d / 2 + t / 2, t)):
+        Box(base_w, t, 12, align=(Align.CENTER, Align.CENTER, Align.MIN))
+    # trim anything that pokes below the table
+    with Locations((0, 0, -50)):
+        Box(200, 200, 100, mode=Mode.SUBTRACT)
+    # 14 mm cable hole through the base
+    with Locations((0, 0, t)):
+        Hole(radius=7)
+
+result = stand.part
+export_step(result, "phone_stand.step")
+`; };
+$("code").addEventListener("keydown", (e) => {
+  if (e.key === "Tab") { e.preventDefault(); const s = e.target.selectionStart; e.target.setRangeText("    ", s, e.target.selectionEnd, "end"); }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("run").click();
+});
+
+// ---------- 3D viewer ----------
+const box = $("viewer");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+box.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 1e6);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xffffff, 0x8a96a3, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.6); scene.add(sun);
+let group = null;
+
+function resize() { const w = box.clientWidth, h = box.clientHeight; renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+new ResizeObserver(resize).observe(box); resize();
+(function loop() { requestAnimationFrame(loop); controls.update(); sun.position.copy(camera.position); renderer.render(scene, camera); })();
+
+function showMesh(pos, idx) {
+  $("empty").style.display = "none";
+  if (group) { scene.remove(group); group.traverse(o => o.geometry && o.geometry.dispose()); }
+  group = new THREE.Group();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  const flat = g.toNonIndexed(); flat.computeVertexNormals();
+  group.add(new THREE.Mesh(flat, new THREE.MeshStandardMaterial({ color: 0xe8590c, roughness: .55, metalness: .1, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 })));
+  group.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 25), new THREE.LineBasicMaterial({ color: 0x1d2329 })));
+  scene.add(group);
+  const bb = new THREE.Box3().setFromBufferAttribute(g.getAttribute("position"));
+  const c = bb.getCenter(new THREE.Vector3()), r = Math.max(bb.getSize(new THREE.Vector3()).length() / 2, 1e-3);
+  controls.target.copy(c);
+  camera.position.copy(c).add(new THREE.Vector3(1, -1.3, 0.9).normalize().multiplyScalar(r * 3));
+  camera.near = r / 100; camera.far = r * 100; camera.updateProjectionMatrix();
+  // light grid on the XY plane at the part's bottom
+  const grid = new THREE.GridHelper(r * 4, 20, 0x9aa5ae, 0xbfc7ce); grid.rotation.x = Math.PI / 2; grid.position.set(c.x, c.y, bb.min.z); group.add(grid);
+}
+</script>
+</body>
+</html>

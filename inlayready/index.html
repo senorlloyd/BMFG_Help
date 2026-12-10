@@ -1354,11 +1354,32 @@ function planSide(side, shapeC, o){
 
   /* --- V-bit: level sweep. A contour piece at level k is kept only where no deeper level reaches it. --- */
   const N=Math.max(1,Math.ceil(total/o.dz)), dz=total/N;
+  /* Sharp outside corners of the carve area need the V-bit to climb out of the corner along its bisector.
+     Cutting each level separately leaves stair steps there that grow as the corner gets sharper
+     (a script tail or a serif tip can be a few degrees), and the plug hits those steps before it seats.
+     So each sharp corner is followed from level to level and cut as one continuous ramp. */
+  let Bbox=null; if(B){ const bb=bboxC(B); Bbox=bb; }
+  const nearB = (x,y) => Bbox && (x-Bbox.x0<0.02||Bbox.x1-x<0.02||y-Bbox.y0<0.02||Bbox.y1-y<0.02);
+  let chains=[];
+  const endChain = ch => { if(ch.pts.length>=2) vCuts.push({pts:ch.pts,zs:ch.zs,closed:false,z:Math.max(...ch.zs),safe:ch.k0,safeEnd:ch.k1}); };
   let next=region(dz);
   for(let k=1;k<=N;k++){
     const z=k*dz, here=next;
     next = k<N ? region((k+1)*dz) : null;
     const key='v'+side+k; regions.set(key,here);
+    { const cs=sharpCorners(here,nearB), taken=new Uint8Array(cs.length), keep=[];
+      for(const ch of chains){
+        const step=dz*t/ch.sn, px=ch.x+ch.bx*step, py=ch.y+ch.by*step, tol=Math.max(0.35*step,0.0008);
+        let bi=-1, bd=tol;
+        for(let i=0;i<cs.length;i++){ if(taken[i]) continue; const d=Math.hypot(cs[i].x-px,cs[i].y-py); if(d<bd){ bd=d; bi=i; } }
+        if(bi<0){ endChain(ch); continue; }
+        const c=cs[bi]; taken[bi]=1;
+        ch.pts.push([c.x,c.y]); ch.zs.push(z); ch.x=c.x; ch.y=c.y; ch.bx=c.bx; ch.by=c.by; ch.sn=c.sn; ch.k1=key; keep.push(ch);
+      }
+      cs.forEach((c,i)=>{ if(!taken[i]) keep.push({pts:[[c.x,c.y]],zs:[z],x:c.x,y:c.y,bx:c.bx,by:c.by,sn:c.sn,k0:key,k1:key}); });
+      chains=keep;
+      if(k===N){ chains.forEach(endChain); chains=[]; }
+    }
     const loops=(side==='female'?here:contours(z)).map(closeLoop);
     if(!loops.length) continue;
     let keep;
@@ -1445,6 +1466,18 @@ function raster(region,step,vertical){
   lines.forEach((ln,i)=>{ for(const p of openAnd([ln],region)) if(p.length>1) out.push({pts:fromC(p),idx:i}); });
   return out;
 }
+/* convex corners sharper than 150 degrees on region boundaries (region is on the left of each path) */
+function sharpCorners(paths,skip){ const out=[];
+  for(const P of paths){ const n=P.length; if(n<3) continue;
+    for(let i=0;i<n;i++){ const a=P[(i-1+n)%n], v=P[i], c=P[(i+1)%n];
+      const e1x=v.X-a.X, e1y=v.Y-a.Y, e2x=c.X-v.X, e2y=c.Y-v.Y, l1=Math.hypot(e1x,e1y), l2=Math.hypot(e2x,e2y);
+      if(l1<20||l2<20) continue;
+      const turn=Math.atan2((e1x*e2y-e1y*e2x)/(l1*l2),(e1x*e2x+e1y*e2y)/(l1*l2));
+      if(turn<Math.PI/6) continue;
+      const x=v.X/SC, y=v.Y/SC; if(skip&&skip(x,y)) continue;
+      let bx=-e1y/l1-e2y/l2, by=e1x/l1+e2x/l2; const bl=Math.hypot(bx,by); if(bl<1e-9) continue; bx/=bl; by/=bl;
+      out.push({x,y,bx,by,sn:Math.sin((Math.PI-turn)/2)}); } }
+  return out; }
 function rings(region,step){ const out=[]; let cur=region; let idx=0;
   while(cur.length&&idx<4000){ for(const p of cur) out.push({p,idx}); cur=offset(cur,-step); idx++; }
   return out; }
@@ -1455,7 +1488,8 @@ function sequence(cuts, regions, tool, o){
   let list=[];
   if(tool==='v'){
     for(const c of cuts){ const n=Math.max(1,Math.ceil(c.z/o.vStepdown-1e-9));
-      for(let i=1;i<=n;i++){ const z=c.z*i/n; list.push({...c,z,band:Math.ceil(z/o.vStepdown-1e-9)}); } }
+      for(let i=1;i<=n;i++){ const z=c.z*i/n; const cp={...c,z,band:Math.ceil(z/o.vStepdown-1e-9)};
+        if(c.zs) cp.zs=c.zs.map(v=>Math.min(v,z)); list.push(cp); } }
   } else list=cuts.slice();
   const bands=[...new Set(list.map(c=>c.band))].sort((a,b)=>a-b);
   const regObj=new Map(); const R=key=>{ if(!regObj.has(key)) regObj.set(key,new Region(offset(regions.get(key)||[],0.0006))); return regObj.get(key); };
@@ -1478,16 +1512,16 @@ function sequence(cuts, regions, tool, o){
         else { const d0=(p[0][0]-px)**2+(p[0][1]-py)**2, d1=(p[p.length-1][0]-px)**2+(p[p.length-1][1]-py)**2;
           if(d0<bd){ bd=d0; best=i; brev=false; } if(d1<bd){ bd=d1; best=i; brev=true; } }
       }
-      used[best]=1; const c=pend[best]; let pts=c.pts;
+      used[best]=1; const c=pend[best]; let pts=c.pts, zs=c.zs||null, k0=c.safe, k1=c.safeEnd||c.safe;
       if(c.closed){ // refine start vertex
         let k0=bi, kd=Infinity; const step=Math.max(1,Math.floor(pts.length/24));
         for(let k=Math.max(0,bi-step);k<=Math.min(pts.length-1,bi+step);k++){ const d=(pts[k][0]-px)**2+(pts[k][1]-py)**2; if(d<kd){kd=d;k0=k;} }
         pts=pts.slice(k0).concat(pts.slice(0,k0)); pts.push(pts[0]);
-      } else if(brev) pts=pts.slice().reverse();
-      const s=pts[0], z=c.z;
+      } else if(brev){ pts=pts.slice().reverse(); if(zs) zs=zs.slice().reverse(); const kk=k0; k0=k1; k1=kk; }
+      const s=pts[0], z=zs?zs[0]:c.z;
       let linked=false;
       if(pos && Math.hypot(s[0]-pos.x,s[1]-pos.y)<=o.linkMax){
-        const zl=Math.min(pos.z,z), key=pos.z<=z?pos.safe:c.safe;
+        const zl=Math.min(pos.z,z), key=pos.z<=z?pos.safe:k0;
         if(R(key).segInside([pos.x,pos.y],s)){
           if(pos.z>z) moves.push({t:'M',x:pos.x,y:pos.y,z:-z});
           moves.push({t:'M',x:s[0],y:s[1],z:-zl});
@@ -1495,8 +1529,8 @@ function sequence(cuts, regions, tool, o){
           linked=true; }
       }
       if(!linked) retractTo(s[0],s[1],z);
-      for(let i=1;i<pts.length;i++) moves.push({t:'M',x:pts[i][0],y:pts[i][1],z:-z});
-      const e=pts[pts.length-1]; pos={x:e[0],y:e[1],z,safe:c.safe};
+      for(let i=1;i<pts.length;i++) moves.push({t:'M',x:pts[i][0],y:pts[i][1],z:-(zs?zs[i]:z)});
+      const e=pts[pts.length-1]; pos={x:e[0],y:e[1],z:zs?zs[zs.length-1]:z,safe:k1};
     }
   }
   if(moves.length) moves.push({t:'J',z:safeZ});
@@ -1641,7 +1675,7 @@ function baseProject(name, w, h, t) {
     zero: 'center', safeZ: 0.15,
     bit: { use: true, dia: 0.125, feed: 30, plunge: 9, doc: 0.1, rpm: 12000, stepover: 40, pattern: 'offset' },
     vbit: { angle: 60, tip: 0, feed: 30, plunge: 9, doc: 0.1, rpm: 16000 },
-    inlay: { depth: 0.2, glue: 0.03, top: 0.1, border: 0.25 },
+    inlay: { depth: 0.2, glue: 0.05, top: 0.1, border: 0.25 },
     files: 'separate',
     machine: { header: DEFAULT_HEADER, footer: '', toolchange: DEFAULT_TOOLCHANGE },
     objects: []
@@ -2253,6 +2287,9 @@ function renderPop() {
       <div class="grid2">${unitField('fDepth', 'Pocket depth', i.depth)}${unitField('fGlue', 'Glue gap', i.glue)}${unitField('fTop', 'Top gap', i.top)}${unitField('fBorder', 'Plug border', i.border)}</div>
       <dl class="sumrow"><dt>Plug goes into the pocket</dt><dd>${fmtN(Math.round(plug * 1000) / 1000)} in</dd>
         <dt>Plug is carved</dt><dd>${jobs ? fmtN(Math.round(jobs.maleDepth * 1000) / 1000) : fmtN(Math.round((plug + i.top) * 1000) / 1000)} in deep</dd></dl>
+      <dl class="sumrow" title="The same numbers as VCarve / Aspire's V-Carve inlay toolpaths"><dt>Aspire: pocket flat depth</dt><dd>${fmtN(i.depth)}</dd>
+        <dt>Aspire: inlay start depth</dt><dd>${fmtN(Math.round(plug * 1000) / 1000)}</dd>
+        <dt>Aspire: inlay flat depth</dt><dd>${fmtN(i.top)}</dd></dl>
       <p class="note">Glue gap: space left under the plug for glue. Top gap: space between the two boards, where you saw the plug board off. Plug border: extra wood cleared around the plug.</p></div>`;
   }
 }

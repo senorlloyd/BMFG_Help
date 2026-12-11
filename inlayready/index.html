@@ -1416,7 +1416,7 @@ function planSide(side, shapeC, o){
     }
   }
   /* V-bit flat passes for whatever the end mill can't reach. Ridge height allowed: half the gap it faces. */
-  const hmax = side==='female' ? o.glueGap*0.5 : F*0.5;
+  const hmax = side==='female' ? o.glueGap*0.5 : F*0.8; // plug-board floor only has to stay below the pocket board: ridges up to most of the top gap are fine
   const sv=Math.max(0.004,t*Math.max(hmax,0.004));
   let residual = o.useEM ? boolOp(CT.ctDifference,floor,emClear) : floor;
   residual=clean(residual,1e-5);
@@ -2272,7 +2272,7 @@ function renderPop() {
         ${unitField('bDoc', 'Depth per pass', b.doc)}${unitField('bRpm', 'Spindle speed', b.rpm, 'rpm')}
         ${custom ? unitField('bStep', 'Stepover', b.stepover, '%') : ''}
       </div>
-      <label class="fld"><span>Clearing pattern</span><select class="sel" id="bPat">${[['offset', 'Spiral, inside out'], ['rasterX', 'Back and forth, left to right'], ['rasterY', 'Back and forth, front to back']].map(x => `<option value="${x[0]}"${(b.pattern || 'offset') === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>` : '<p class="note">The V-bit will clear everything by itself. That works for small lettering but is slow on big shapes.</p>'}</div>
+      <label class="fld"><span>Clearing pattern</span><select class="sel" id="bPat">${[['offset', 'Spiral, inside out'], ['rasterX', 'Back and forth, left to right'], ['rasterY', 'Back and forth, front to back']].map(x => `<option value="${x[0]}"${(b.pattern || 'offset') === x[0] ? ' selected' : ''}>${x[1]}</option>`).join('')}</select></label>` : '<p class="note">The V-bit will clear everything by itself. That works for small lettering but is slow on big shapes. Raising the V-bit\'s depth per pass (above) speeds it up the most.</p>'}</div>
       <div class="insp-sec"><div class="grid2">${unitField('bSafe', 'Safe height', P.safeZ)}<span></span></div></div>
       <div class="insp-sec"><details class="adv"><summary>ShopBot start, end and bit-change code</summary>
         <div style="display:grid;gap:8px;margin-top:8px">

@@ -1675,7 +1675,7 @@ function baseProject(name, w, h, t) {
     zero: 'center', safeZ: 0.15,
     bit: { use: true, dia: 0.125, feed: 30, plunge: 9, doc: 0.1, rpm: 12000, stepover: 40, pattern: 'offset' },
     vbit: { angle: 60, tip: 0, feed: 30, plunge: 9, doc: 0.1, rpm: 16000 },
-    inlay: { depth: 0.2, glue: 0.05, top: 0.1, border: 0.25 },
+    inlay: { depth: 0.2, glue: 0.1, top: 0.1, border: 0.25 }, // Vectric's V-inlay recipe: pocket 0.2, plug start 0.1, plug flat 0.1
     files: 'separate',
     machine: { header: DEFAULT_HEADER, footer: '', toolchange: DEFAULT_TOOLCHANGE },
     objects: []

@@ -19,9 +19,9 @@ The three numbers on the **Fit** card control it:
 
 | Setting | Default | What it does |
 |---|---|---|
-| Pocket depth | 0.2 in | How deep the pocket goes |
-| Glue gap | 0.03 in | Space left under the plug for glue (the plug goes in 0.17 in) |
-| Top gap | 0.1 in | Space between the two boards after glue-up, where you saw the plug board off |
+| Pocket depth | 0.2 in | How deep the pocket goes (Aspire: pocket flat depth) |
+| Glue gap | 0.1 in | Space left under the plug (the plug goes in 0.1 in, so it wedges on the top of the walls and never bottoms out) |
+| Top gap | 0.1 in | (Aspire: inlay flat depth) Space between the two boards after glue-up, where you saw the plug board off |
 | Plug border | 0.25 in | Extra wood cleared around the plug |
 
 ## Features

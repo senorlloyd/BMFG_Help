@@ -193,6 +193,7 @@ details.adv[open]{padding-bottom:12px}
         </select></label>
       <label class="f"><span>Material</span>
         <div class="seg" id="matSel"><button type="button" data-v="wood">Wood / MDF</button><button type="button" data-v="acrylic">Acrylic</button></div></label>
+      <label class="chk"><input type="checkbox" id="slim"> <span><b>Super slim material</b><br>Cuts the groove 0.03" shallower so thin plexiglass doesn't blow through. The flex still fits.</span></label>
       <label class="f"><span>Job origin (where you zero X and Y)</span>
         <div class="seg" id="originSel"><button type="button" data-v="corner">Lower-left corner</button><button type="button" data-v="center">Center of material</button></div></label>
       <div class="plan-sum" id="cncSum"></div>
@@ -528,10 +529,14 @@ function plan(lay, o) {
       ts.push({ p, ri, k, t: [(B[0]-A[0])/L, (B[1]-A[1])/L] }); tg.addBox(p[0], p[1], p[0], p[1], ts.length - 1); }); });
     let streak = [], ds = [], lastRi = -1;
     const flush = () => {   // a long stretch at a steady spacing = two grooves running side by side (a wedge into a joint closes up instead)
-      if (streak.length * 0.05 >= 0.8 && Math.max(...ds) - Math.min(...ds) < 0.35 * o.chanIn) thin.push(streak[Math.floor(streak.length / 2)]);
+      if (streak.length * 0.05 >= 0.8 && Math.max(...ds) - Math.min(...ds) < 0.15 * o.chanIn) thin.push(streak[Math.floor(streak.length / 2)]);
       streak = []; ds = [];
     };
     const ends = runs.flatMap(r => [r.pts[0], r.pts.at(-1)]);
+    for (const a of ts) for (const si of tg.near(a.p[0], a.p[1], tol)) {   // places where strokes meet or cross count as joints too
+      const b = ts[si];
+      if (hyp(b.p[0]-a.p[0], b.p[1]-a.p[1]) < tol && (b.ri !== a.ri || Math.abs(b.k - a.k) * 0.05 > 0.3)) { ends.push(a.p); break; }
+    }
     const nearEnd = q => ends.some(e => hyp(e[0]-q[0], e[1]-q[1]) < 4 * near);
     for (const a of ts) {
       if (a.ri !== lastRi) { flush(); lastRi = a.ri; }
@@ -969,7 +974,7 @@ const CNC_DEFAULTS = { chan: 6, depth: 0.165, feed: 40, plunge: 10, rpm: 14000, 
 // Conservative starting points for a 2-flute carbide neon bit, full-depth slot
 const MATERIALS = { acrylic: { name: 'acrylic', feed: 40, plunge: 10, rpm: 14000, hfeed: 30 },
                     wood: { name: 'wood / MDF', feed: 60, plunge: 15, rpm: 16000, hfeed: 50 } };
-let S = { font: 0, align: 'center', color: COLORS[0], view: 'plan', exitEntry: true, bit: 'neon6', mat: 'wood', origin: 'center', shape: 'board', keepHoles: false, artPos: 'above' };
+let S = { font: 0, align: 'center', color: COLORS[0], view: 'plan', exitEntry: true, slim: false, bit: 'neon6', mat: 'wood', origin: 'center', shape: 'board', keepHoles: false, artPos: 'above' };
 let ART = null, ART_TEXT = '', ART_NAME = '';
 let last = null;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1184,14 +1189,16 @@ function showText(name, text) { $('#mTitle').textContent = name; $('#mText').val
 $('#mClose').onclick = () => $('#modal').hidden = true;
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') $('#modal').hidden = true; });
 $('#mCopy').onclick = async () => { try { await navigator.clipboard.writeText($('#mText').value); toast('Copied'); } catch (e) { $('#mText').select(); } };
+const SLIM_IN = 0.03;   // shallower groove for thin plexiglass
+function grooveDepth() { return Math.max(0.01, num('depth', 0.165) - (S.slim ? SLIM_IN : 0)); }
 function machine() {
-  return { header: $('#head').value, rpm: Math.round(num('rpm', 14000)), depth: Math.max(0.01, num('depth', 0.165)), doc: Math.max(0.01, num('depth', 0.165)), feed: Math.max(1, num('feed', 40)),
+  return { header: $('#head').value, rpm: Math.round(num('rpm', 14000)), depth: grooveDepth(), doc: grooveDepth(), feed: Math.max(1, num('feed', 40)),
     plunge: Math.max(1, num('plunge', 10)), safeZ: Math.max(0.05, num('safez', 0.25)), holeBit: Math.max(0.03, num('hbit', 0.25)), holeDoc: Math.max(0.01, num('hdoc', 0.125)),
     holeFeed: Math.max(1, num('hfeed', 30)), board: Math.max(0.01, num('board', 0.75)), breakthrough: Math.max(0, num('brk', 0.02)), holeIn: last ? last.o.holeIn : 0.5,
     chanIn: last ? last.o.chanIn : 0.236, exitAtEntry: !!S.exitEntry,
     originNote: S.origin === 'center' ? 'center of the material' : 'lower-left corner of the material',
     sizeNotes: last ? (() => { const b = last.board, e = last.ext, O = originPt();
-      return [`' Material: ${GL.f5(b.x1 - b.x0)} x ${GL.f5(b.y1 - b.y0)} in`, `' Bits reach X ${GL.f5(e.x0 - O.x0)} to ${GL.f5(e.x1 - O.x0)}, Y ${GL.f5(e.y0 - O.y0)} to ${GL.f5(e.y1 - O.y0)}`]; })() : [] };
+      return [`' Material: ${GL.f5(b.x1 - b.x0)} x ${GL.f5(b.y1 - b.y0)} in`, `' Bits reach X ${GL.f5(e.x0 - O.x0)} to ${GL.f5(e.x1 - O.x0)}, Y ${GL.f5(e.y0 - O.y0)} to ${GL.f5(e.y1 - O.y0)}`].concat(S.slim ? [`' Super slim material: grooves ${GL.f5(SLIM_IN)} in shallower`] : []); })() : [] };
 }
 $('#xGroove').onclick = () => { if (!last) return; saveFile(baseName() + '_grooves.sbp', GL.grooveCode(last.lay, last.pl, originPt(), machine())); };
 $('#xHoles').onclick = () => {
@@ -1311,7 +1318,7 @@ $('#head').addEventListener('input', persist);
 function fmtNum(v, d) { const s = (+v).toFixed(d); return s.includes('.') ? s.replace(/\.?0+$/, '') : s; }
 function cncSummary() {
   const m = machine(), mm = m.depth * 25.4, bitName = S.bit === 'neon6' ? '6 mm neon slotting bit' : 'your bit';
-  $('#cncSum').innerHTML = `<span class="k">Grooves</span><b>${bitName}</b>: ${fmtNum(num('chan', 6), 1)} mm wide, ${fmtNum(m.depth, 3)}" (${fmtNum(mm, 1)} mm) deep in <b>one full-depth pass</b> in ${(MATERIALS[S.mat] || MATERIALS.wood).name} at ${fmtNum(m.feed, 0)} ipm, plunging at ${fmtNum(m.plunge, 0)} ipm, ${m.rpm.toLocaleString()} rpm.` +
+  $('#cncSum').innerHTML = `<span class="k">Grooves</span><b>${bitName}</b>: ${fmtNum(num('chan', 6), 1)} mm wide, ${fmtNum(m.depth, 3)}" (${fmtNum(mm, 1)} mm) deep${S.slim ? ' (super slim: 0.03" shallower)' : ''} in <b>one full-depth pass</b> in ${(MATERIALS[S.mat] || MATERIALS.wood).name} at ${fmtNum(m.feed, 0)} ipm, plunging at ${fmtNum(m.plunge, 0)} ipm, ${m.rpm.toLocaleString()} rpm.` +
     (m.exitAtEntry ? ' Each groove lifts out where it went in.' : '') +
     `<span class="k">Holes</span>${fmtNum(m.holeBit, 3)}" straight bit, through the ${fmtNum(m.board, 3)}" board in ${fmtNum(m.holeDoc, 3)}" passes at ${fmtNum(m.holeFeed, 0)} ipm.` +
     (last && last.shape ? `<span class="k">Cut-out</span>Same bit, around the ${last.shape.kind === 'rect' ? 'rectangle' : 'sign outline'} after the holes, with small tabs holding it in place (${S.mat === 'acrylic' ? 'climb cut for a clean acrylic edge' : 'conventional cut'}).` : '');
@@ -1326,6 +1333,8 @@ function syncMat() { [...$('#matSel').children].forEach(b => b.setAttribute('ari
 $('#matSel').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.mat = b.dataset.v; applyMat(); update(); toast('Feeds and speeds set for ' + MATERIALS[S.mat].name); });
 applyBit(); if (S.firstRun) { delete S.firstRun; applyMat(); } syncMat();
 $('#exitEntry').checked = S.exitEntry !== false;
+$('#slim').checked = !!S.slim;
+$('#slim').addEventListener('change', () => { S.slim = $('#slim').checked; update(); toast(S.slim ? 'Grooves 0.03" shallower for thin material' : 'Full-depth grooves'); });
 $('#exitEntry').addEventListener('change', () => { S.exitEntry = $('#exitEntry').checked; update(); });
 syncFont(); syncAlign(); syncColor(); syncView(); update();
 })();

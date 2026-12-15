@@ -194,6 +194,7 @@ details.adv[open]{padding-bottom:12px}
       <label class="f"><span>Material</span>
         <div class="seg" id="matSel"><button type="button" data-v="wood">Wood / MDF</button><button type="button" data-v="acrylic">Acrylic</button></div></label>
       <label class="chk"><input type="checkbox" id="slim"> <span><b>Super slim material</b><br>Cuts the groove 0.03" shallower so thin plexiglass doesn't blow through. The flex still fits.</span></label>
+      <label class="chk"><input type="checkbox" id="noHoles"> <span><b>Skip the flex through-holes</b><br>The holes file only cuts the sign out, all the way through. Use it when the wires leave another way.</span></label>
       <label class="f"><span>Job origin (where you zero X and Y)</span>
         <div class="seg" id="originSel"><button type="button" data-v="corner">Lower-left corner</button><button type="button" data-v="center">Center of material</button></div></label>
       <div class="plan-sum" id="cncSum"></div>
@@ -656,7 +657,7 @@ function grooveCode(lay, plan, board, m) {
   return L.join('\n') + '\n';
 }
 function holeCode(plan, board, m) {
-  const L = header({ header: m.header, rpm: m.rpm }); L.push('G20', 'G90', `' GlowLine through-holes - ${m.holeBit}" bit, cutting ${f5(m.board + m.breakthrough)}" deep. Use a spoilboard.`, `' X0 Y0 = ${m.originNote || "lower-left corner of the board"}, Z0 = top of the material`, ...(m.sizeNotes || []));
+  const L = header({ header: m.header, rpm: m.rpm }); L.push('G20', 'G90', (m.noHoles ? `' GlowLine cut-out only (flex through-holes skipped) - ${m.holeBit}" bit, cutting ${f5(m.board + m.breakthrough)}" deep. Use a spoilboard.` : `' GlowLine through-holes - ${m.holeBit}" bit, cutting ${f5(m.board + m.breakthrough)}" deep. Use a spoilboard.`), `' X0 Y0 = ${m.originNote || "lower-left corner of the board"}, Z0 = top of the material`, ...(m.sizeNotes || []));
   const X = x => f5(x - board.x0), Y = y => f5(y - board.y0);
   const total = m.board + m.breakthrough, passes = Math.max(1, Math.ceil(total / Math.max(0.01, m.holeDoc) - 1e-9));
   const R = m.holeIn / 2 - m.holeBit / 2;
@@ -974,7 +975,7 @@ const CNC_DEFAULTS = { chan: 6, depth: 0.165, feed: 40, plunge: 10, rpm: 14000, 
 // Conservative starting points for a 2-flute carbide neon bit, full-depth slot
 const MATERIALS = { acrylic: { name: 'acrylic', feed: 40, plunge: 10, rpm: 14000, hfeed: 30 },
                     wood: { name: 'wood / MDF', feed: 60, plunge: 15, rpm: 16000, hfeed: 50 } };
-let S = { font: 0, align: 'center', color: COLORS[0], view: 'plan', exitEntry: true, slim: false, bit: 'neon6', mat: 'wood', origin: 'center', shape: 'board', keepHoles: false, artPos: 'above' };
+let S = { font: 0, align: 'center', color: COLORS[0], view: 'plan', exitEntry: true, slim: false, noHoles: false, bit: 'neon6', mat: 'wood', origin: 'center', shape: 'board', keepHoles: false, artPos: 'above' };
 let ART = null, ART_TEXT = '', ART_NAME = '';
 let last = null;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1203,7 +1204,8 @@ function machine() {
 $('#xGroove').onclick = () => { if (!last) return; saveFile(baseName() + '_grooves.sbp', GL.grooveCode(last.lay, last.pl, originPt(), machine())); };
 $('#xHoles').onclick = () => {
   if (!last) return; const m = machine(); if (m.holeBit > m.holeIn) { toast('The hole bit is bigger than the hole.'); return; }
-  let code = GL.holeCode(last.pl, originPt(), m);
+  if (S.noHoles && !last.shape) { toast('Nothing to cut: holes are off and there is no cut-out. Pick a cut-out shape on the Sign tab.'); return; }
+  let code = GL.holeCode(S.noHoles ? Object.assign({}, last.pl, { holes: [] }) : last.pl, originPt(), Object.assign({}, m, { noHoles: S.noHoles }));
   if (last.shape) {
     const O = originPt(), X = x => GL.f5(x - O.x0), Y = y => GL.f5(y - O.y0), tabH = Math.max(0.04, Math.min(0.125, m.board * 0.35));
     const lines = ["' Cut-out: profile around the sign with the same bit, leaving tabs to hold it"];
@@ -1215,10 +1217,10 @@ $('#xHoles').onclick = () => {
     }
     code = code.replace('G0 X0.0000 Y0.0000\nG4 P0.1', lines.join('\n') + '\nG0 X0.0000 Y0.0000\nG4 P0.1');
   }
-  saveFile(baseName() + (last.shape ? '_holes_cutout.sbp' : '_holes.sbp'), code);
+  saveFile(baseName() + (S.noHoles ? '_cutout.sbp' : last.shape ? '_holes_cutout.sbp' : '_holes.sbp'), code);
 };
 $('#xSvg').onclick = () => {
-  if (!last) return; let svg = GL.cncSvg(last.lay, last.pl, last.board, last.o);
+  if (!last) return; let svg = GL.cncSvg(last.lay, S.noHoles ? Object.assign({}, last.pl, { holes: [] }) : last.pl, last.board, last.o);
   if (last.shape) { const X = x => GL.f5(x - last.board.x0), Y = y => GL.f5(last.board.y1 - y);
     svg = svg.replace('</svg>', `<g id="cut-outline" fill="none" stroke="#00a000" stroke-width="0.01">\n` + last.shape.loops.map(l => `<path d="M${l.pts.map(p => X(p[0]) + ' ' + Y(p[1])).join(' L')} Z"/>`).join('\n') + `\n</g>\n</svg>`); }
   saveFile(baseName() + '_cut.svg', svg, 'image/svg+xml');
@@ -1285,8 +1287,8 @@ function syncShape() {
   $('#artName').textContent = ART ? `${ART_NAME} · ${ART.neon.length} neon line${ART.neon.length === 1 ? '' : 's'}${ART.cut.length ? `, ${ART.cut.length} red outline${ART.cut.length === 1 ? '' : 's'}` : ''}` : '';
   $('#artPos').value = S.artPos;
   const hasShape = S.shape !== 'board';
-  $('#xHoles b').textContent = hasShape ? 'ShopBot holes + cut-out (.sbp)' : 'ShopBot holes (.sbp)';
-  $('#xHoles span').textContent = hasShape ? 'Flex holes, then the sign outline with tabs' : 'Through-holes for the flex';
+  $('#xHoles b').textContent = S.noHoles ? (hasShape ? 'ShopBot cut-out (.sbp)' : 'ShopBot holes (off)') : hasShape ? 'ShopBot holes + cut-out (.sbp)' : 'ShopBot holes (.sbp)';
+  $('#xHoles span').textContent = S.noHoles ? (hasShape ? 'The sign outline, all the way through, with tabs' : 'Holes are skipped and there is no cut-out') : hasShape ? 'Flex holes, then the sign outline with tabs' : 'Through-holes for the flex';
 }
 function loadArt(text, name, quiet) {
   try { ART = GLArt.parse(text); ART_TEXT = text; ART_NAME = name || 'artwork.svg'; }
@@ -1320,8 +1322,8 @@ function cncSummary() {
   const m = machine(), mm = m.depth * 25.4, bitName = S.bit === 'neon6' ? '6 mm neon slotting bit' : 'your bit';
   $('#cncSum').innerHTML = `<span class="k">Grooves</span><b>${bitName}</b>: ${fmtNum(num('chan', 6), 1)} mm wide, ${fmtNum(m.depth, 3)}" (${fmtNum(mm, 1)} mm) deep${S.slim ? ' (super slim: 0.03" shallower)' : ''} in <b>one full-depth pass</b> in ${(MATERIALS[S.mat] || MATERIALS.wood).name} at ${fmtNum(m.feed, 0)} ipm, plunging at ${fmtNum(m.plunge, 0)} ipm, ${m.rpm.toLocaleString()} rpm.` +
     (m.exitAtEntry ? ' Each groove lifts out where it went in.' : '') +
-    `<span class="k">Holes</span>${fmtNum(m.holeBit, 3)}" straight bit, through the ${fmtNum(m.board, 3)}" board in ${fmtNum(m.holeDoc, 3)}" passes at ${fmtNum(m.holeFeed, 0)} ipm.` +
-    (last && last.shape ? `<span class="k">Cut-out</span>Same bit, around the ${last.shape.kind === 'rect' ? 'rectangle' : 'sign outline'} after the holes, with small tabs holding it in place (${S.mat === 'acrylic' ? 'climb cut for a clean acrylic edge' : 'conventional cut'}).` : '');
+    (S.noHoles ? `<span class="k">Holes</span>Skipped. No flex through-holes are cut.` : `<span class="k">Holes</span>${fmtNum(m.holeBit, 3)}" straight bit, through the ${fmtNum(m.board, 3)}" board in ${fmtNum(m.holeDoc, 3)}" passes at ${fmtNum(m.holeFeed, 0)} ipm.`) +
+    (last && last.shape ? `<span class="k">Cut-out</span>${S.noHoles ? `${fmtNum(m.holeBit, 3)}" straight bit, all the way through the ${fmtNum(m.board, 3)}" board in ${fmtNum(m.holeDoc, 3)}" passes,` : 'Same bit,'} around the ${last.shape.kind === 'rect' ? 'rectangle' : 'sign outline'}${S.noHoles ? '' : ' after the holes'}, with small tabs holding it in place (${S.mat === 'acrylic' ? 'climb cut for a clean acrylic edge' : 'conventional cut'}).` : '');
 }
 function applyBit() { const b = BITS[S.bit]; if (b) { $('#chan').value = b.chan; $('#depth').value = b.depth; } $('#bitSel').value = S.bit; }
 $('#bitSel').addEventListener('change', () => { S.bit = $('#bitSel').value; if (S.bit === 'custom') $('#adv').open = true; applyBit(); update(); });
@@ -1334,6 +1336,8 @@ $('#matSel').addEventListener('click', e => { const b = e.target.closest('button
 applyBit(); if (S.firstRun) { delete S.firstRun; applyMat(); } syncMat();
 $('#exitEntry').checked = S.exitEntry !== false;
 $('#slim').checked = !!S.slim;
+$('#noHoles').checked = !!S.noHoles;
+$('#noHoles').addEventListener('change', () => { S.noHoles = $('#noHoles').checked; update(); toast(S.noHoles ? 'Through-holes off: the holes file only cuts the sign out' : 'Through-holes back on'); });
 $('#slim').addEventListener('change', () => { S.slim = $('#slim').checked; update(); toast(S.slim ? 'Grooves 0.03" shallower for thin material' : 'Full-depth grooves'); });
 $('#exitEntry').addEventListener('change', () => { S.exitEntry = $('#exitEntry').checked; update(); });
 syncFont(); syncAlign(); syncColor(); syncView(); update();

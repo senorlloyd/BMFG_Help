@@ -140,6 +140,14 @@ h2{font:600 1.05rem var(--display);margin:0}
 .scard th:first-child,.scard td:first-child{text-align:left;overflow-wrap:anywhere}
 .scard th{font-weight:500;color:var(--muted)}
 .scard tr.now td{color:var(--accent);font-weight:500}
+.scard button{all:unset;cursor:pointer;display:block;width:100%;border-radius:4px;padding:2px 3px;margin:-2px -3px;text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+.scard button:hover{background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.scard button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.scard td.best{color:var(--muted)}
+.scard td:not(:first-child),.scard th{white-space:nowrap}
+.hboard li.none{list-style:none;margin-left:-1.5em}
+.hboard{margin:4px 0 0;padding-left:1.5em;font:400 .8rem var(--mono);font-variant-numeric:tabular-nums}
+.hboard li.me{color:var(--accent);font-weight:500}
 .banner .ini{width:4.4em;text-transform:uppercase;font:600 1.15rem var(--mono);letter-spacing:.25em;text-align:center}
 .lb{display:grid;grid-template-columns:1fr 1fr;gap:16px;text-align:left;min-width:min(340px,70vw)}
 .lb ol{margin:4px 0 0;padding-left:1.5em;font:400 .85rem var(--mono);font-variant-numeric:tabular-nums}
@@ -167,7 +175,7 @@ kbd{font:500 .72rem var(--mono);border:1px solid var(--line);border-bottom-width
       <button id="btnCourses" type="button" class="solo"><i class="ico i-courses" aria-hidden="true"></i>Play a course</button>
       <button id="btnQuit" type="button" class="coursebtn"><i class="ico i-quit" aria-hidden="true"></i>Quit course</button>
       <button id="btnSample" type="button" class="solo" title="Build a new random sample hole"><i class="ico i-sample" aria-hidden="true"></i>Sample hole</button>
-      <button id="btnReset" type="button" class="solo"><i class="ico i-restart" aria-hidden="true"></i>Restart</button>
+      <button id="btnReset" type="button" title="Start this hole over (R)"><i class="ico i-restart" aria-hidden="true"></i>Restart</button>
       <button id="btnView" type="button" title="Switch between the overview and the view from behind the ball (V)"><i class="ico i-overview" aria-hidden="true"></i><span id="viewLbl">Overview</span></button>
       <div class="toggles">
         <button id="btnSound" type="button" class="iconbtn" aria-pressed="false" title="Sound on"><i class="ico i-sound" aria-hidden="true"></i><span class="lbl">Sound on</span></button>
@@ -191,6 +199,7 @@ kbd{font:500 .72rem var(--mono);border:1px solid var(--line);border-bottom-width
         <div id="bannerMore"></div>
         <form id="iniForm" hidden><input id="ini" class="ini" type="text" maxlength="3" placeholder="ABC" aria-label="Your initials" autocomplete="off"><button type="submit">Post score</button></form>
         <button id="btnAgain" type="button">Play again</button>
+        <button id="btnReplay" type="button" hidden>Replay this hole</button>
         <button id="btnDone" type="button" hidden>Done</button></div></div>
       <div class="picker" id="picker" hidden><div>
         <h2 style="display:flex;align-items:center;gap:8px"><i class="ico i-courses" style="width:34px;height:34px" aria-hidden="true"></i>Play a course</h2>
@@ -205,6 +214,9 @@ kbd{font:500 .72rem var(--mono);border:1px solid var(--line);border-bottom-width
         <h2 id="ccTitle"></h2>
         <p id="ccSub"></p>
         <table class="scard" id="scard"></table>
+        <p class="names" style="margin:6px 0 0">Click any hole to play it.</p>
+        <div class="label" style="margin-top:12px">Best on this hole</div>
+        <ol class="hboard" id="hboard"></ol>
       </div>
       <div class="card" id="holeCard" hidden>
         <div class="label">Shared hole</div>
@@ -1204,7 +1216,7 @@ function putt(dir,power){
 }
 function finish(text,holed){
   if(run){timing=false;courseHoleDone(holed);return}
-  $('btnAgain').textContent='Play again';$('iniForm').hidden=true;$('btnDone').hidden=true;$('bannerMore').innerHTML='';
+  $('btnAgain').textContent='Play again';$('btnReplay').hidden=true;$('iniForm').hidden=true;$('btnDone').hidden=true;$('bannerMore').innerHTML='';
   state='over';timing=false;$('bannerText').textContent=text;
   $('bannerSub').textContent=holed?`${strokes} stroke${strokes>1?'s':''} · ${fmtT(elapsed)}`:'No score this time.';
   $('saveForm').hidden=!holed||course.custom;$('who').value=store.get('cadgolf.name','');
@@ -1349,12 +1361,12 @@ function setPlacing(w){placing=w;$('btnTee').setAttribute('aria-pressed',w==='te
 $('btnTee').onclick=()=>setPlacing(placing==='tee'?null:'tee');
 $('btnCup').onclick=()=>setPlacing(placing==='cup'?null:'cup');
 $('btnUp').onclick=()=>reload({forceUp:!course.zUp,tee:null,cup:null,keepView:false});
-$('btnReset').onclick=()=>{restart();viewFromTee()};
+$('btnReset').onclick=()=>{if(run&&run.done)return;restart();viewFromTee();if(run)hint(`Hole ${run.idx+1} restarted. Par ${run.c.holes[run.idx].par}.`)};
 $('btnAgain').onclick=()=>{
   if(!run){restart();viewFromTee();return}
   if(run.done){startCourse(run.c);return}
-  $('banner').hidden=true;
-  if(run.idx<run.c.holes.length-1)loadRunHole(run.idx+1);else courseSummary();
+  const nx=nextHole();if(nx<0){courseSummary();return}
+  $('banner').hidden=true;loadRunHole(nx);
 };
 $('btnView').onclick=()=>{over?viewBall():viewOver()};
 const KEYPAN={arrowup:'f',w:'f',arrowdown:'b',s:'b',arrowleft:'l',a:'l',arrowright:'r',d:'r'},keyPan=new Set();
@@ -1367,7 +1379,7 @@ addEventListener('keydown',e=>{
   if(!$('picker').hidden)return;
   if(KEYPAN[k]){keyPan.add(KEYPAN[k]);e.preventDefault();return}
   if(k==='c'){viewBall();return}
-  if(k==='r'&&!run){restart();viewFromTee()}else if(k==='v')$('btnView').click();else if(k==='m')$('btnMusic').click();
+  if(k==='r'){$('btnReset').click()}else if(k==='v')$('btnView').click();else if(k==='m')$('btnMusic').click();
 });
 // The game opens on the classic sample; each click of Sample hole builds a new random one. The number is the hole's seed.
 function loadRandomHole(seed){const g=randomHole(seed);loadCourse(g,`Random sample hole #${seed} · ${g.userData.info||''}`,{key:'sample-'+seed});hint(`Random sample hole #${seed}. Drag back from the ball and let go to putt.`)}
@@ -1442,19 +1454,28 @@ async function openPackageObj(pkg,label){
 }
 
 /* ---------- courses: a teacher's run of student holes, with a scorecard and a class leaderboard ---------- */
-let run=null; // {c: course file, idx, strokes[], times[], done}
+let run=null; // {c: course file, idx, strokes[], times[], done, best[]}
 const toPar=d=>d===0?'E':(d>0?'+':'')+d;
 const parName=(s,p)=>s===1?'Hole in one!':({'-3':'Albatross!','-2':'Eagle!','-1':'Birdie!','0':'Par','1':'Bogey','2':'Double bogey','3':'Triple bogey'})[s-p]||toPar(s-p);
+// Each hole gets a short id from its own content, so its scores stay with it even if the teacher reorders the course.
+function holeId(h){
+  const d=(h.pkg&&h.pkg.model&&h.pkg.model.data)||'',t=`${h.title}|${h.author||''}|${d.length}|`;let x=2166136261;
+  const add=c=>{x^=c;x=Math.imul(x,16777619)>>>0};
+  for(let k=0;k<t.length;k++)add(t.charCodeAt(k));for(let k=0;k<d.length;k+=499)add(d.charCodeAt(k));
+  return 'h'+x.toString(36);
+}
+const holeBoardId=i=>`${run.c.id||run.c.title}#${run.hid[i]}`; // on the class sheet a hole's scores sit under "course#hole"
+const holeKey=i=>'cadgolf.course.'+holeBoardId(i);
 function startCourse(c){
   if(!c||!Array.isArray(c.holes)||!c.holes.length){fileError('This course has no holes in it.');return}
-  run={c,idx:0,strokes:[],times:[],done:null};
+  run={c,idx:0,strokes:[],times:[],done:null,best:[],hid:c.holes.map(holeId)};
   $('picker').hidden=true;$('banner').hidden=true;document.querySelector('.app').classList.add('coursing');
-  loadRunHole(0);
+  loadRunHole(0);refreshBests();
 }
 async function loadRunHole(i){
-  run.idx=i;const h=run.c.holes[i];hint(`Loading hole ${i+1}…`);
-  const ok=await openPackageObj(h.pkg,h.title);if(!run)return;
-  showCourse();
+  run.idx=i;const h=run.c.holes[i];hint(`Loading hole ${i+1}…`);$('banner').hidden=true;
+  const ok=await openPackageObj(h.pkg,h.title);if(!run||run.idx!==i)return;
+  showCourse();showHoleBoard();
   if(ok)hint(`Hole ${i+1} of ${run.c.holes.length} · par ${h.par}. Drag back from the ball and let go to putt.`);
 }
 function quitCourse(){
@@ -1466,53 +1487,96 @@ function showCourse(){
   const c=run.c,i=run.idx,h=c.holes[i];$('courseCard').hidden=false;$('holeCard').hidden=true;
   $('ccLabel').textContent=c.title;$('ccTitle').textContent=`Hole ${i+1} · ${h.title}`;$('ccSub').textContent=`Par ${h.par}`+(h.author?` · by ${h.author}`:'');
   let pPlayed=0,sPlayed=0;
-  const rows=c.holes.map((x,k)=>{const sc=run.strokes[k];if(sc!=null){pPlayed+=x.par;sPlayed+=sc}
-    return `<tr class="${k===i&&sc==null?'now':''}"><td>${k+1}. ${esc(x.title)}</td><td>${x.par}</td><td>${sc==null?'–':sc}</td></tr>`}).join('');
+  const rows=c.holes.map((x,k)=>{const sc=run.strokes[k],b=run.best[k];if(sc!=null){pPlayed+=x.par;sPlayed+=sc}
+    return `<tr class="${k===i?'now':''}"><td><button type="button" data-h="${k}" aria-label="Play hole ${k+1}, ${esc(x.title)}">${k+1}. ${esc(x.title)}</button></td><td>${x.par}</td><td>${sc==null?'–':sc}</td><td class="best">${b?`${b.s} ${esc(b.i)}`:'–'}</td></tr>`}).join('');
   const total=c.holes.reduce((a,x)=>a+x.par,0);
-  $('scard').innerHTML=`<tr><th>Hole</th><th>Par</th><th>Score</th></tr>${rows}<tr><th>Total</th><th>${total}</th><th>${run.strokes.length?`${sPlayed} (${toPar(sPlayed-pPlayed)})`:'–'}</th></tr>`;
+  $('scard').innerHTML=`<tr><th>Hole</th><th>Par</th><th>You</th><th>Best</th></tr>${rows}<tr><th>Total</th><th>${total}</th><th>${run.strokes.some(v=>v!=null)?`${sPlayed} (${toPar(sPlayed-pPlayed)})`:'–'}</th><th></th></tr>`;
+}
+$('scard').addEventListener('click',e=>{const b=e.target.closest('button[data-h]');if(!b||!run)return;run.done=null;loadRunHole(+b.dataset.h)});
+// ----- hole leaderboards: the class sheet when the course has one, otherwise this Chromebook
+const lbOf=()=>run&&run.c.leaderboard&&run.c.leaderboard.url?run.c.leaderboard:null;
+function bestPer(rows){const by={};rows.forEach(e=>{const k=e.i;if(!by[k]||e.s<by[k].s||(e.s===by[k].s&&e.t<by[k].t))by[k]=e});
+  return Object.values(by).sort((a,b)=>a.s-b.s||a.t-b.t)}
+async function holeBoard(i,n){
+  const lb=lbOf();
+  if(lb){try{const d=await fetchBoard(lb.url,holeBoardId(i),n||5);if(d&&Array.isArray(d.strokes))return {rows:d.strokes,speed:d.speed||[],shared:true}}catch(e){console.warn(e)}}
+  const l=store.get(holeKey(i),[]);const fast={};l.forEach(e=>{if(!fast[e.i]||e.t<fast[e.i].t)fast[e.i]=e});
+  return {rows:bestPer(l).slice(0,n||5),speed:Object.values(fast).sort((a,b)=>a.t-b.t||a.s-b.s),shared:false,failed:!!lb};
+}
+async function refreshBests(){ // the class best on every hole, for the scorecard
+  if(!run)return;const r=run;
+  await Promise.all(r.c.holes.map(async(h,k)=>{const d=await holeBoard(k,1);r.best[k]=d.rows[0]||null}));
+  if(run===r)showCourse();
+}
+async function showHoleBoard(mine){
+  if(!run)return;const i=run.idx,d=await holeBoard(i,5);if(!run||run.idx!==i)return;
+  const me=e=>mine&&e.i===mine.i&&e.s===mine.s&&Math.abs(e.t-mine.t)<.06;
+  $('hboard').innerHTML=d.rows.map(e=>`<li${me(e)?' class="me"':''}>${esc(e.i)} · ${e.s} (${toPar(e.s-run.c.holes[i].par)}) · ${fmtT(+e.t)}</li>`).join('')||'<li class="none">No scores yet. Sink it to post the first one.</li>';
+  run.best[i]=d.rows[0]||null;showCourse();return d;
+}
+function nextHole(){ // the next hole you haven't played, going round from this one
+  const n=run.c.holes.length;for(let k=1;k<=n;k++){const j=(run.idx+k)%n;if(run.strokes[j]==null)return j}return -1;
 }
 function courseHoleDone(holed){
   const h=run.c.holes[run.idx];run.strokes[run.idx]=strokes;run.times[run.idx]=Math.round(elapsed*10)/10;showCourse();state='over';
-  const last=run.idx===run.c.holes.length-1;
+  const nx=nextHole();
   $('bannerText').textContent=holed?parName(strokes,h.par):'Picked up';
   $('bannerSub').textContent=`Hole ${run.idx+1} · ${strokes} stroke${strokes>1?'s':''} · par ${h.par} · ${fmtT(elapsed)}`;
-  $('saveForm').hidden=true;$('iniForm').hidden=true;$('btnDone').hidden=true;$('bannerMore').innerHTML='';
-  $('btnAgain').textContent=last?'See final score':'Next hole';$('bannerTrophy').hidden=!holed||strokes>h.par;$('banner').hidden=false;
+  $('saveForm').hidden=true;$('btnDone').hidden=true;$('btnReplay').hidden=false;$('bannerMore').innerHTML='';
+  $('iniForm').hidden=!holed;$('ini').value=store.get('cadgolf.ini','');$('iniForm').querySelector('button').textContent='Post hole score';
+  $('btnAgain').textContent=nx<0?'See final score':`Next: hole ${nx+1}`;$('bannerTrophy').hidden=!holed||strokes>h.par;$('banner').hidden=false;
   play(holed?'cheer':'over',holed&&strokes===1);
+  if(holed){bannerHoleBoard(null);if(!$('ini').value)$('ini').focus()}
+}
+async function bannerHoleBoard(mine){
+  const i=run.idx;$('bannerMore').innerHTML=`<p class="names">${lbOf()?'Loading the class scores for this hole…':''}</p>`;
+  const d=await showHoleBoard(mine);if(!run||run.idx!==i||!d)return;
+  const me=e=>mine&&e.i===mine.i&&e.s===mine.s&&Math.abs(e.t-mine.t)<.06,par=run.c.holes[i].par;
+  const list=(rows,kind)=>rows.slice(0,5).map(e=>`<li${me(e)?' class="me"':''}>${esc(e.i)} · ${kind==='s'?`${e.s} (${toPar(e.s-par)})`:fmtT(+e.t)}</li>`).join('')||'<li>No scores yet</li>';
+  $('bannerMore').innerHTML=`<div class="lb"><div><div class="label">Hole ${i+1}: fewest strokes</div><ol>${list(d.rows,'s')}</ol></div><div><div class="label">Hole ${i+1}: fastest</div><ol>${list(d.speed,'t')}</ol></div></div>`+
+    (d.shared?'':`<p class="names">${d.failed?'Couldn’t reach the class leaderboard, so these are this Chromebook’s scores.':'Scores saved on this Chromebook.'}</p>`);
 }
 function courseSummary(){
   const c=run.c,tot=run.strokes.reduce((a,b)=>a+b,0),par=c.holes.reduce((a,x)=>a+x.par,0),secs=run.times.reduce((a,b)=>a+b,0);
-  run.done={tot,par,secs};
+  run.done={tot,par,secs};$('btnReplay').hidden=true;
   $('bannerText').textContent='Course complete';$('bannerSub').textContent=`${tot} stroke${tot===1?'':'s'} (${toPar(tot-par)}) · ${fmtT(secs)}`;
-  $('iniForm').hidden=false;$('ini').value=store.get('cadgolf.ini','');$('btnAgain').textContent='Play the course again';$('btnDone').hidden=false;$('bannerTrophy').hidden=false;$('banner').hidden=false;
+  $('iniForm').hidden=false;$('ini').value=store.get('cadgolf.ini','');$('iniForm').querySelector('button').textContent='Post course total';
+  $('btnAgain').textContent='Play the course again';$('btnDone').hidden=false;$('bannerTrophy').hidden=false;$('banner').hidden=false;
   showBoards(null);
 }
 const courseKey=()=>'cadgolf.course.'+(run.c.id||run.c.title);
 async function fetchBoard(url,id,n){const r=await fetch(`${url}?course=${encodeURIComponent(id)}&n=${n||5}`);if(!r.ok)throw new Error(r.status);return r.json()}
 async function showBoards(mine){
-  const lb=run.c.leaderboard&&run.c.leaderboard.url?run.c.leaderboard:null;let data=null;
+  const lb=lbOf();let data=null;
   if(lb){$('bannerMore').innerHTML='<p class="names">Loading the class leaderboard…</p>';try{data=await fetchBoard(lb.url,run.c.id,5)}catch(e){console.warn(e)}}
   if(!run)return;
   if(!data||!Array.isArray(data.strokes)){const l=store.get(courseKey(),[]);
     data={strokes:[...l].sort((a,b)=>a.s-b.s||a.t-b.t),speed:[...l].sort((a,b)=>a.t-b.t||a.s-b.s),local:true}}
   const me=e=>mine&&e.i===mine.i&&e.s===mine.s&&Math.abs(e.t-mine.t)<.06;
   const list=(rows,kind)=>rows.slice(0,5).map(e=>`<li${me(e)?' class="me"':''}>${esc(e.i)} · ${kind==='s'?`${e.s} (${toPar(e.s-(e.p||run.done.par))})`:fmtT(+e.t)}</li>`).join('')||'<li>No scores yet</li>';
-  $('bannerMore').innerHTML=`<div class="lb"><div><div class="label">Fewest strokes</div><ol>${list(data.strokes,'s')}</ol></div><div><div class="label">Fastest</div><ol>${list(data.speed,'t')}</ol></div></div>`+
+  $('bannerMore').innerHTML=`<div class="lb"><div><div class="label">Course: fewest strokes</div><ol>${list(data.strokes,'s')}</ol></div><div><div class="label">Course: fastest</div><ol>${list(data.speed,'t')}</ol></div></div>`+
     (data.local?`<p class="names">${lb?'Couldn’t reach the class leaderboard, so these are this Chromebook’s scores.':'Scores saved on this Chromebook.'}</p>`:'');
 }
+async function postScore(id,localKey,e){
+  const l=store.get(localKey,[]);l.push(e);store.set(localKey,l.slice(-80));
+  const lb=lbOf();
+  // text/plain keeps this a simple request, which Google Apps Script accepts from another site
+  if(lb)try{await fetch(lb.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:lb.code||'',course:id,initials:e.i,strokes:e.s,par:e.p,seconds:e.t})})}catch(err){console.warn(err)}
+}
 $('iniForm').addEventListener('submit',async ev=>{
-  ev.preventDefault();if(!run||!run.done)return;
+  ev.preventDefault();if(!run)return;
   const i=$('ini').value.toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3);if(!i){$('ini').focus();return}
-  store.set('cadgolf.ini',i);const e={i,s:run.done.tot,p:run.done.par,t:Math.round(run.done.secs*10)/10};
-  const l=store.get(courseKey(),[]);l.push(e);store.set(courseKey(),l.slice(-50));
-  $('iniForm').hidden=true;const lb=run.c.leaderboard;
-  if(lb&&lb.url){
-    $('bannerMore').innerHTML='<p class="names">Posting your score…</p>';
-    // text/plain keeps this a simple request, which Google Apps Script accepts from another site
-    try{await fetch(lb.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({code:lb.code||'',course:run.c.id,initials:i,strokes:e.s,par:e.p,seconds:e.t})})}catch(err){console.warn(err)}
+  store.set('cadgolf.ini',i);$('iniForm').hidden=true;
+  if(run.done){ // the course total
+    const e={i,s:run.done.tot,p:run.done.par,t:Math.round(run.done.secs*10)/10};
+    if(lbOf())$('bannerMore').innerHTML='<p class="names">Posting your score…</p>';
+    await postScore(run.c.id,courseKey(),e);showBoards(e);return;
   }
-  showBoards(e);
+  const k=run.idx,e={i,s:run.strokes[k],p:run.c.holes[k].par,t:run.times[k]};if(e.s==null)return;
+  if(lbOf())$('bannerMore').innerHTML='<p class="names">Posting your score…</p>';
+  await postScore(holeBoardId(k),holeKey(k),e);if(run&&run.idx===k)bannerHoleBoard(e);
 });
+$('btnReplay').onclick=()=>{if(!run)return;$('banner').hidden=true;restart();viewFromTee();hint(`Hole ${run.idx+1} again. Par ${run.c.holes[run.idx].par}.`)};
 $('btnDone').onclick=()=>{quitCourse();openPicker()};
 $('btnQuit').onclick=quitCourse;
 async function openPicker(){

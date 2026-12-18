@@ -85,6 +85,11 @@ A perfectly round roller won't move the ball, because the ball only reacts to be
 
 ## How scoring works
 
+- During a course, **Restart** starts the current hole over, and clicking any hole on the scorecard jumps to it. Holes can be played in any order and replayed.
+- After each hole, players can post their score for that hole with their initials. The scorecard's **Best** column shows the class best on every hole, and the sidebar lists the top five on the current hole.
+- Hole scores use the same Google Sheet as course totals, with no change to the script: in the sheet's Course column a hole shows as the course id followed by `#` and a short hole code.
+
+
 - Each hole is scored against its par. The course total is strokes and strokes over or under par.
 - The clock runs only while a hole is in play; the course time is the sum of the hole times.
 - At the end, players enter three initials. Two boards are kept per course: **fewest strokes** (time breaks ties) and **fastest**.

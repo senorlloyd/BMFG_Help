@@ -1,18 +1,11 @@
 [
   {
-    "file": "test-class-course.golfcourse",
-    "title": "Test Class Course",
-    "id": "test-class-course-mwfy0ghk",
-    "holes": 3,
-    "par": 18,
-    "updated": "2026-11-14"
-  },
-  {
-    "file": "lloyd-cad-p6-and-p7.golfcourse",
-    "title": "Lloyd CAD P6 and P7",
-    "id": "lloyd-cad-p6-and-p7-mxs14t5s",
-    "holes": 9,
-    "par": 27,
-    "updated": "2026-12-17"
+    "file": "lloyd-cad-p-6-and-p-7.golfcourse",
+    "title": "Lloyd CAD P.6 and P.7",
+    "id": "lloyd-cad-p-6-and-p-7-mxtk5zcq",
+    "holes": 14,
+    "par": 42,
+    "updated": "2026-12-18",
+    "leaderboard": "https://script.google.com/macros/s/AKfycbw_1UQKvbbgWfVDNQErHGKa5NCTAoixwvzecyJcD4lCB8UGZIigAb0Trtw9JRToeDjK/exec"
   }
 ]

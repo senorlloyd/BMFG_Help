@@ -7,6 +7,7 @@
 </head>
 <body style="margin:0">
 <title>CAD Mini Golf</title><style id="bmfg-home-css">.bmfg-home{display:inline-flex;align-items:center;gap:.35em;flex:none;align-self:center;margin:0 10px;padding:4px 10px;border-radius:999px;border:1px solid color-mix(in srgb,currentColor 30%,transparent);color:inherit;opacity:.72;font:600 11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:.06em;text-transform:uppercase;text-decoration:none;white-space:nowrap}.bmfg-home:hover,.bmfg-home:focus-visible{opacity:1;border-color:currentColor}@media (max-width:760px){.bmfg-home .t{display:none}}</style>
+<meta name="claude:search" content="A browser mini golf game where students drop in a hole they modeled in Onshape and putt it in 3D. Drag back from the ball to putt, orbit and pan the view, and save scores to a class leaderboard. Spinners, sliders, sand and water work from part names.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
 /* Layout: one-screen app. Slim header, 3D stage on the left, import report as a drafting-style side sheet. Stacks on phones. */
@@ -250,6 +251,7 @@ kbd{font:500 .72rem var(--mono);border:1px solid var(--line);border-bottom-width
         <div class="label">How it plays</div>
         <ul class="rules">
           <li>Drag back from the ball and let go to putt. Drag anywhere else to orbit, scroll to zoom.</li>
+          <li>To move the view, right-drag, Shift+drag, two-finger drag, or use the arrow keys. <kbd>C</kbd> centers on the ball.</li>
           <li>A part with <b>tee</b> in its name marks the start. One with <b>cup</b> or <b>hole</b> marks the hole. Everything else is solid.</li>
           <li>Parts named <b>spinner</b> or <b>windmill</b> spin like a revolving door, around a part named <b>hub</b> if one sits on them. Add a speed like “spinner 20rpm”. Parts named <b>rotisserie</b> or <b>roller</b> spin around their own long axis, and parts named <b>wheel</b> around their short one.</li>
           <li>Parts named <b>slider</b> or <b>gate</b> slide across the hole; add an angle like “slider 45deg” to turn the path. Parts named <b>lift</b> or <b>drawbridge</b> sink into the floor and rise again.</li>
@@ -258,7 +260,7 @@ kbd{font:500 .72rem var(--mono);border:1px solid var(--line);border-bottom-width
           <li>Open or drop a <b>.golfhole</b> file to play a hole someone shared.</li>
           <li>Ball is 42.7 mm, cup is 108 mm, same for every hole.</li>
           <li>Off the course costs one stroke. The hole ends after 8.</li>
-          <li>Keys: <kbd>R</kbd> restart, <kbd>V</kbd> switch view, <kbd>M</kbd> music, <kbd>Esc</kbd> cancel a putt.</li>
+          <li>Keys: <kbd>R</kbd> restart, <kbd>V</kbd> switch view, <kbd>C</kbd> center on ball, <kbd>M</kbd> music, <kbd>Esc</kbd> cancel a putt.</li>
           <li>The clock starts on your first putt. Scores rank by fewest strokes, then fastest time, and are saved on this device.</li>
         </ul>
         <p class="names" id="engine"></p>
@@ -420,6 +422,8 @@ const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(45,1,.01,400);
 const controls=new THREE.OrbitControls(camera,canvas);
 controls.enableDamping=true;controls.maxPolarAngle=Math.PI/2-.03;controls.minDistance=.25;
+// Panning: right-drag, Shift+drag or two fingers slide the view across the course (not up into the sky).
+controls.screenSpacePanning=false;controls.panSpeed=1.2;
 // Key light low and to one side so tops, sides and slopes of same-colored parts get different shades,
 // a soft fill from the other side so shadowed faces don't go black, and a dim sky/ground ambient.
 scene.add(new THREE.HemisphereLight(0xeef4ff,0x2a3328,.3));
@@ -1271,6 +1275,16 @@ function frame(now){
   ready.visible=state==='rest'&&!aiming&&!placing;
   if(ready.visible){const k=calm.matches?.5:.5+.5*Math.sin(now/420);ready.position.copy(ball.position).y-=BALL_R-.003;ready.scale.setScalar(1+.12*k);ready.material.opacity=.22+.36*k}
   if(follow&&!aiming&&(state==='moving'||state==='rest')){const d=ball.position.clone().sub(controls.target).multiplyScalar(.1);controls.target.add(d);camera.position.add(d)}
+  if(keyPan.size&&!aiming){ // arrow keys / WASD slide the view along the ground, relative to where the camera faces
+    const f=controls.target.clone().sub(camera.position).setY(0);if(f.lengthSq()<1e-8)f.set(0,0,-1);f.normalize();
+    const r=new V3(-f.z,0,f.x),step=camera.position.distanceTo(controls.target)*.9*dt,m=new V3();
+    if(keyPan.has('f'))m.add(f);if(keyPan.has('b'))m.sub(f);if(keyPan.has('r'))m.add(r);if(keyPan.has('l'))m.sub(r);
+    if(m.lengthSq()){m.normalize().multiplyScalar(step);controls.target.add(m);camera.position.add(m);stopFollow()}
+  }
+  if(course&&course.size){ // don't let the view wander off the course (it is centred on 0,0)
+    const hx=course.size.x/2+.3,hz=course.size.z/2+.3,c=controls.target,o=c.clone();
+    c.x=Math.max(-hx,Math.min(hx,c.x));c.z=Math.max(-hz,Math.min(hz,c.z));camera.position.add(c.clone().sub(o));
+  }
   controls.update();renderer.render(scene,camera);
 }
 
@@ -1295,9 +1309,11 @@ const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();
 let aiming=false,aimDir=new V3(),aimPow=0,down=null;
 function ballPx(){const r=canvas.getBoundingClientRect(),p=ball.position.clone().project(camera);return {x:r.left+(p.x+1)/2*r.width,y:r.top+(1-p.y)/2*r.height}}
 function setRay(e){const r=canvas.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-((e.clientY-r.top)/r.height*2-1));ray.setFromCamera(ndc,camera)}
+const pens=new Set();
 canvas.addEventListener('pointerdown',e=>{
-  down={x:e.clientX,y:e.clientY};
-  if(state!=='rest'||placing)return;
+  down={x:e.clientX,y:e.clientY};pens.add(e.pointerId);
+  if(e.button===2||e.shiftKey||e.ctrlKey||e.metaKey||pens.size>1){if(aiming)endAim(e,true);stopFollow();return}
+  if(e.button!==0||state!=='rest'||placing)return;
   const b=ballPx();
   if(Math.hypot(e.clientX-b.x,e.clientY-b.y)<48){aiming=true;aimPow=0;controls.enabled=false;canvas.setPointerCapture(e.pointerId)}
 },true);
@@ -1312,6 +1328,10 @@ canvas.addEventListener('pointermove',e=>{
   arrowMat.color.setHSL(.36-.34*aimPow,.85,.47);
   $('power').style.width=(aimPow*100)+'%';$('power').style.background=`hsl(${Math.round(130-118*aimPow)} 78% 44%)`;
 });
+['pointerup','pointercancel'].forEach(t=>canvas.addEventListener(t,e=>pens.delete(e.pointerId)));
+canvas.addEventListener('contextmenu',e=>e.preventDefault());
+// once the player moves the view by hand it stays put until the next putt (or Ball view / C)
+function stopFollow(){if(follow){follow=false;hint('View unlocked. Press C to go back to the ball.')}}
 function endAim(e,cancel){
   if(aiming){aiming=false;controls.enabled=true;arrow.visible=false;$('power').style.width='0';
     if(!cancel&&aimPow>.03)putt(aimDir,aimPow)}
@@ -1337,11 +1357,16 @@ $('btnAgain').onclick=()=>{
   if(run.idx<run.c.holes.length-1)loadRunHole(run.idx+1);else courseSummary();
 };
 $('btnView').onclick=()=>{over?viewBall():viewOver()};
+const KEYPAN={arrowup:'f',w:'f',arrowdown:'b',s:'b',arrowleft:'l',a:'l',arrowright:'r',d:'r'},keyPan=new Set();
+addEventListener('keyup',e=>{const v=KEYPAN[(e.key||'').toLowerCase()];if(v)keyPan.delete(v)});
+addEventListener('blur',()=>keyPan.clear());
 addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))return;
   const k=(e.key||'').toLowerCase();
   if(k==='escape'){if(aiming)endAim(e,true);else if(placing)setPlacing(null);return}
   if(!$('picker').hidden)return;
+  if(KEYPAN[k]){keyPan.add(KEYPAN[k]);e.preventDefault();return}
+  if(k==='c'){viewBall();return}
   if(k==='r'&&!run){restart();viewFromTee()}else if(k==='v')$('btnView').click();else if(k==='m')$('btnMusic').click();
 });
 // The game opens on the classic sample; each click of Sample hole builds a new random one. The number is the hole's seed.
